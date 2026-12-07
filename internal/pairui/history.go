@@ -119,11 +119,11 @@ func (a *archive) serve(w http.ResponseWriter, r *http.Request) {
 	case "exit-messenger":
 		view.Notice = "Messenger is still running. Choose Exit from its notification-area icon, then update its history files."
 	case "enable-history":
-		view.Notice = "Turn on automatic conversation history for your WhatsMessenger account in Messenger’s Messages options, then exit Messenger."
+		view.Notice = "Turn on automatic conversation history for your MSNZap account in Messenger’s Messages options, then exit Messenger."
 	case "windows-only":
 		view.Notice = "Native Messenger history is available only on Windows. You can still read the saved messages here."
 	case "export-failed":
-		view.Notice = "Messenger history could not be updated. Your saved WhatsMessenger history is still available here."
+		view.Notice = "Messenger history could not be updated. Your saved MSNZap history is still available here."
 	case "requested":
 		view.Notice = "Request sent to your phone. Refresh in a moment to see what WhatsApp returned."
 	case "no-anchor":

@@ -1,6 +1,6 @@
-# Testing the WhatsMessenger installer
+# Testing the MSNZap installer
 
-`dist/WhatsMessenger-Setup.exe` is cross-built on macOS (`installer/build.sh`) and has **never been run on Windows**. These checklists cover the first real runs.
+`dist/MSNZap-Setup.exe` is cross-built on macOS (`installer/build.sh`) and has **never been run on Windows**. These checklists cover the first real runs.
 
 Use a **dedicated Windows 10/11 x64 VM or PC**. A Windows 11 **ARM64** VM (for example on an Apple Silicon Mac) is untested: setup should pass its x64 check, and the x64 bridge and the 32-bit Messenger run under emulation there. Report results from it separately. Routing applies to everyone who uses that Messenger installation. Take a VM snapshot before each scenario.
 
@@ -15,8 +15,8 @@ Use a **dedicated Windows 10/11 x64 VM or PC**. A Windows 11 **ARM64** VM (for e
    - **Installed but a different build or language:** it stops with an explanation.
 4. **Windows 11 24H2 or later only (build 26100+), first install only:** it offers to open Escargot's page for the `EscargotWin24H2` compatibility patcher, then waits for you to click OK.
 5. It runs `Configure-WLM.ps1 -Action Install -DedicatedInstallation`, which backs up the two `*-escargot.ini` files and routes them to `127.0.0.1`. If this fails, setup stops and **nothing is left in Program Files**.
-6. It copies the files to `C:\Program Files\WhatsMessenger` and creates the uninstaller and the Programs and Features entry. It also creates the **Start menu** shortcut and the optional **Desktop** shortcut, both for all users.
-7. On the Finish page, **"Abrir o WhatsMessenger agora"** starts the shortcut through `explorer.exe`, so it runs as you and **not elevated**.
+6. It copies the files to `C:\Program Files\MSNZap` and creates the uninstaller and the Programs and Features entry. It also creates the **Start menu** shortcut and the optional **Desktop** shortcut, both for all users.
+7. On the Finish page, **"Abrir o MSNZap agora"** starts the shortcut through `explorer.exe`, so it runs as you and **not elevated**.
 
 The elevated installer does no per-user work. On first start, the launcher (`Start-WhatsMSN.ps1 -Launcher`) creates the certificate in `%LOCALAPPDATA%\WhatsMSN`, trusts it (one Windows dialog) and creates the optional autostart entry.
 
@@ -24,8 +24,8 @@ The elevated installer does no per-user work. On first start, the launcher (`Sta
 
 | File | Written by |
 |---|---|
-| `%TEMP%\WhatsMessenger-install.log` | installer and uninstaller steps |
-| `%TEMP%\WhatsMessenger-install-powershell.log` | transcript of every elevated PowerShell step (detection, download, routing, restore) |
+| `%TEMP%\MSNZap-install.log` | installer and uninstaller steps |
+| `%TEMP%\MSNZap-install-powershell.log` | transcript of every elevated PowerShell step (detection, download, routing, restore) |
 | `%LOCALAPPDATA%\WhatsMSN\launcher.log` | the Start menu launcher (`.old` after 1 MB) |
 | A screenshot of the installer's details list | right-click the list, then **Copy Details To Clipboard** |
 | A screenshot of the black `whatsmsn.exe` window | if the bridge fails |
@@ -36,7 +36,7 @@ To open a log folder, paste `%TEMP%` or `%LOCALAPPDATA%\WhatsMSN` into the Explo
 
 ## Scenario A: clean Windows 10/11 VM, Messenger not installed
 
-1. Copy `WhatsMessenger-Setup.exe` to the VM. Optionally check its SHA-256 with `Get-FileHash .\WhatsMessenger-Setup.exe` in PowerShell.
+1. Copy `MSNZap-Setup.exe` to the VM. Optionally check its SHA-256 with `Get-FileHash .\MSNZap-Setup.exe` in PowerShell.
 2. Double-click it. **SmartScreen** may warn that the app is unrecognized, because it is unsigned. Click **More info → Run anyway**. **UAC** asks for admin rights; click Yes.
    - Expect the wizard in Portuguese (pt-BR Windows) or English, with the green/blue bubble icon.
 3. **Welcome → Next. Components:** "Atalho na área de trabalho" is checked and "Iniciar com o Windows" is unchecked. Check autostart if you want to test it. Click **Install**.
@@ -52,33 +52,33 @@ To open a log folder, paste `%TEMP%` or `%LOCALAPPDATA%\WhatsMSN` into the Explo
    - The silent install shows windows or hangs.
    - The "Abrir o instalador do Messenger na tela?" prompt appears. Report it, then answer Yes and finish the Escargot wizard.
    - You end up at the manual Retry/Cancel box.
-6. **Finish page:** leave "Abrir o WhatsMessenger agora" checked and click Finish. A **PowerShell console window titled "WhatsMessenger"** opens, not as administrator.
+6. **Finish page:** leave "Abrir o MSNZap agora" checked and click Finish. A **PowerShell console window titled "MSNZap"** opens, not as administrator.
    - First run: `Primeira execucao: criando o certificado local (so vale para 127.0.0.1)...`
    - A Windows **Security Warning** asks you to install a certificate for `localhost`. Click **Yes**.
-   - `Iniciando a ponte WhatsMessenger...`. A second, black `whatsmsn.exe` window opens: that is the bridge. Keep it open.
+   - `Iniciando a ponte MSNZap...`. A second, black `whatsmsn.exe` window opens: that is the bridge. Keep it open.
    - The browser opens the private pairing page with a QR code. Scan it with **WhatsApp → Linked devices → Link a device**.
    - Messenger 2009 opens. Sign in with the **local** e-mail (`me@whatsmsn.invalid`) and the password shown on the pairing page.
-   - The WhatsMessenger console says `Pronto!` and closes after 15 s.
+   - The MSNZap console says `Pronto!` and closes after 15 s.
 7. Check that the contact list loads, then send and receive a message with a consenting contact.
-8. **Second start:** exit Messenger, including its tray icon, then close the black bridge window. Open **WhatsMessenger** from the Start menu again. There should be no certificate prompt this time, and Messenger should open.
+8. **Second start:** exit Messenger, including its tray icon, then close the black bridge window. Open **MSNZap** from the Start menu again. There should be no certificate prompt this time, and Messenger should open.
 9. **Already running:** with the bridge running, exit only Messenger and click the shortcut again. Expect `A ponte ja esta rodando; abrindo o Messenger...`.
-10. **Errors:** if the WhatsMessenger console shows `ERRO / ERROR`, it stays open until you press Enter. Send `launcher.log`.
-11. **Autostart** (only if you checked it): after the first launch, the WhatsMessenger console says `Inicio automatico ativado`. Sign out and back in to Windows. The launcher should start minimized and open Messenger, without opening the pairing page in the browser.
+10. **Errors:** if the MSNZap console shows `ERRO / ERROR`, it stays open until you press Enter. Send `launcher.log`.
+11. **Autostart** (only if you checked it): after the first launch, the MSNZap console says `Inicio automatico ativado`. Sign out and back in to Windows. The launcher should start minimized and open Messenger, without opening the pairing page in the browser.
 
 ## Scenario B: Messenger already installed
 
 1. Install Escargot's **English** WLM 2009 yourself first. On <https://www.escargot.chat/download/msn/lang/en/>, use **WLM 2009 → Download Patched**, extract the ZIP and run `escargot-wlm-14.0.8117.0416-en.exe`. Do **not** run `RUN_AFTER_INSTALL.exe`; it is not needed.
 2. Open and exit Messenger once, so its tray icon is running when you start setup.
-3. Run `WhatsMessenger-Setup.exe`. Expect:
-   - the "O Messenger e/ou o WhatsMessenger estão abertos… Fechar agora?" prompt; answer Yes;
+3. Run `MSNZap-Setup.exe`. Expect:
+   - the "O Messenger e/ou o MSNZap estão abertos… Fechar agora?" prompt; answer Yes;
    - **no download**: detection ends with `Supported Escargot WLM 2009 found`;
    - routing, copy and Finish, as in Scenario A step 6.
 4. **Unsupported Messenger** (optional): on another snapshot, install a different build, such as the *unpatched* `wlm-14.0.8117.0416-en.exe`. Setup must stop with "não é a versão suportada" and leave Program Files untouched.
-5. **Re-run / repair:** run the same `WhatsMessenger-Setup.exe` again over an existing install. It should complete without the 24H2 prompt and without changing the INIs again (Configure is idempotent).
+5. **Re-run / repair:** run the same `MSNZap-Setup.exe` again over an existing install. It should complete without the 24H2 prompt and without changing the INIs again (Configure is idempotent).
 
 ## Uninstall (both scenarios)
 
-1. **Settings → Apps → WhatsMessenger → Uninstall**, or `C:\Program Files\WhatsMessenger\uninstall.exe`.
+1. **Settings → Apps → MSNZap → Uninstall**, or `C:\Program Files\MSNZap\uninstall.exe`.
 2. If Messenger or the bridge is running, it offers to close them.
 3. It restores the original INIs. This is best effort: a warning box appears if a file changed or Messenger is gone, and uninstall still continues.
 4. It asks two questions:
@@ -99,10 +99,10 @@ To open a log folder, paste `%TEMP%` or `%LOCALAPPDATA%\WhatsMSN` into the Explo
 Symptom: Messenger signs in, but says the contact list is unavailable, or `wlcomm` reports error `-1038`. Escargot's fix is `EscargotWin24H2.zip`, which contains `EscargotWin11Patcher.exe`. It is a GUI .NET app that patches `esent.dll` for the Contacts folder and also rewrites the Switcher INIs to Escargot's servers. Because it rewrites routing, it must run **before** routing.
 
 - **During setup (recommended):** on build 26100+, setup asks whether to open Escargot's page. Answer **Yes**. Download the 24H2 patcher, extract it, run `EscargotWin11Patcher.exe` and apply it to Messenger. Close Messenger if it opens, then click **OK** in setup.
-- **If you ran the patcher after WhatsMessenger was installed,** routing is gone. Both repair and uninstall refuse to overwrite the changed INIs and report "Conflicting backup" or "INI changed". To recover:
+- **If you ran the patcher after MSNZap was installed,** routing is gone. Both repair and uninstall refuse to overwrite the changed INIs and report "Conflicting backup" or "INI changed". To recover:
   1. Exit Messenger and the bridge.
   2. Delete the two `*-escargot.ini.whatsmsn-original` files in `C:\Program Files (x86)\Windows Live\Messenger\` and `...\Contacts\`. They only hold Escargot's default `type=msn` content, and the patcher has just rewritten the INIs anyway.
-  3. Run `WhatsMessenger-Setup.exe` again. It backs up the current INIs and routes them again.
+  3. Run `MSNZap-Setup.exe` again. It backs up the current INIs and routes them again.
 
 If the patcher also changes `msnmsgr.exe`, `wlcomm.exe` or `escargot.dll`, the hash check refuses the installation ("não é a versão suportada"). Report that, with the PowerShell log, because the pins would then need updating.
 

@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Cross-build the WhatsMessenger Windows installer from macOS/Linux.
+# Cross-build the MSNZap Windows installer from macOS/Linux.
 # Requires: Go (see go.mod), NSIS 3.x makensis (brew install makensis).
-# Output: dist/WhatsMessenger-Setup.exe (+ its SHA-256).
+# Output: dist/MSNZap-Setup.exe (+ its SHA-256).
 # Env: VERSION=x.y.z (default 0.1.0)
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 version="${VERSION:-0.1.0}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "VERSION must be x.y.z, got: $version" >&2; exit 1; }
 stage="$root/dist/installer-stage"
-out="$root/dist/WhatsMessenger-Setup.exe"
+out="$root/dist/MSNZap-Setup.exe"
 command -v makensis >/dev/null || { echo "makensis not found: brew install makensis" >&2; exit 1; }
 
 rm -rf "$stage"
@@ -18,7 +18,7 @@ echo "==> go build (windows/amd64)"
 
 echo "==> staging"
 for f in Configure-WLM.ps1 Start-WhatsMSN.ps1 WlmRouting.ps1 LocalTrust.ps1; do cp "$root/windows/$f" "$stage/"; done
-cp "$root/installer/Installer-Helper.ps1" "$root/installer/WhatsMessenger.ico" "$stage/"
+cp "$root/installer/Installer-Helper.ps1" "$root/installer/MSNZap.ico" "$stage/"
 # cmd.exe labels/goto are unreliable with LF-only line endings.
 sed 's/\r$//; s/$/\r/' "$root/installer/Cleanup-User.cmd" > "$stage/Cleanup-User.cmd"
 for f in README.md THIRD_PARTY_NOTICES.txt LICENSE; do [ -f "$root/$f" ] && cp "$root/$f" "$stage/"; done
@@ -31,7 +31,7 @@ fi
 echo "==> makensis"
 mkdir -p "$(dirname "$out")"
 rm -f "$out"
-makensis -V2 -WX -INPUTCHARSET UTF8 -DVERSION="$version" -DSTAGE="$stage" -DOUTFILE="$out" "$root/installer/WhatsMessenger.nsi"
+makensis -V2 -WX -INPUTCHARSET UTF8 -DVERSION="$version" -DSTAGE="$stage" -DOUTFILE="$out" "$root/installer/MSNZap.nsi"
 
 echo "==> done"
 ls -l "$out"

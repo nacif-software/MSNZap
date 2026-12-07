@@ -104,7 +104,7 @@ func (r *Recovery) Close() {
 	_ = r.Finish(ctx)
 }
 
-func (s *recoveryRun) label() string {return "WhatsMSN Recovery "+s.started.Local().Format("2006-01-02 15:04:05")}
+func (s *recoveryRun) label() string {return "MSNZap Recovery "+s.started.Local().Format("2006-01-02 15:04:05")}
 func (s *recoveryRun) manualRemoval() error {
 	return fmt.Errorf("temporary-device removal was not confirmed. On your phone, open Linked devices and remove only %s (or the device added at that scan time). If unsure, do not remove either device. Leave the original Messenger link in place. Restart the bridge after manual removal to start another recovery",s.label())
 }

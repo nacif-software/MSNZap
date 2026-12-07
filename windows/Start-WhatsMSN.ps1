@@ -66,7 +66,7 @@ function Sync-Autostart {
         $cmd = "`"$ps`" -NoProfile -ExecutionPolicy Bypass -WindowStyle Minimized -File `"$self`" -Autostart"
         $null = New-ItemProperty -Path $runKey -Name 'WhatsMSN' -Value $cmd -PropertyType String -Force
         [IO.File]::WriteAllText($marker, $cmd)
-        Say 'Inicio automatico ativado: o WhatsMessenger abrira quando voce entrar no Windows.' 'Autostart enabled for your Windows user.' Green
+        Say 'Inicio automatico ativado: o MSNZap abrira quando voce entrar no Windows.' 'Autostart enabled for your Windows user.' Green
     } elseif (!$wanted -and [IO.File]::Exists($marker)) {
         Remove-ItemProperty -Path $runKey -Name 'WhatsMSN' -ErrorAction SilentlyContinue
         [IO.File]::Delete($marker)
@@ -76,20 +76,20 @@ function Sync-Autostart {
 function Invoke-WhatsMSN {
     $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
     if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-        Stop-With 'Use a normal, non-elevated PowerShell for bridge startup and user trust.' 'Abra o WhatsMessenger como usuario normal (sem "Executar como administrador").'
+        Stop-With 'Use a normal, non-elevated PowerShell for bridge startup and user trust.' 'Abra o MSNZap como usuario normal (sem "Executar como administrador").'
     }
     . "$PSScriptRoot\LocalTrust.ps1"
     if ($RemoveTrust) { Set-LoopbackTrust $dataDir Remove; return }
     . "$PSScriptRoot\WlmRouting.ps1"
     try { $components = @(Get-WlmComponents) } catch {
-        Stop-With $_.Exception.Message 'O Windows Live Messenger 2009 (Escargot) nao foi encontrado. Execute o instalador do WhatsMessenger novamente.'
+        Stop-With $_.Exception.Message 'O Windows Live Messenger 2009 (Escargot) nao foi encontrado. Execute o instalador do MSNZap novamente.'
     }
     foreach ($exe in $components) {
         try { Assert-PrepatchedWlm $exe } catch {
-            Stop-With $_.Exception.Message 'A instalacao do Messenger nao e a versao suportada. Execute o instalador do WhatsMessenger novamente.'
+            Stop-With $_.Exception.Message 'A instalacao do Messenger nao e a versao suportada. Execute o instalador do MSNZap novamente.'
         }
         if (!(Test-RoutedIni "$exe-escargot.ini")) {
-            Stop-With "Routing not configured for $exe. Run Configure-WLM.ps1 first." 'O Messenger nao esta configurado para o WhatsMessenger. Execute o instalador do WhatsMessenger novamente (reparar).'
+            Stop-With "Routing not configured for $exe. Run Configure-WLM.ps1 first." 'O Messenger nao esta configurado para o MSNZap. Execute o instalador do MSNZap novamente (reparar).'
         }
     }
     $bridge = Join-Path $PSScriptRoot 'whatsmsn.exe'
@@ -98,7 +98,7 @@ function Invoke-WhatsMSN {
         $session = (Get-Process -Id $PID).SessionId
         if (@(Get-Process -Name whatsmsn -ErrorAction SilentlyContinue | Where-Object SessionId -eq $session).Count -gt 0) {
             if (@(Get-Process -Name msnmsgr -ErrorAction SilentlyContinue | Where-Object SessionId -eq $session).Count -gt 0) {
-                Say 'O WhatsMessenger ja esta aberto (veja o icone do Messenger perto do relogio).' 'WhatsMessenger is already running.' Green
+                Say 'O MSNZap ja esta aberto (veja o icone do Messenger perto do relogio).' 'MSNZap is already running.' Green
                 return
             }
             Say 'A ponte ja esta rodando; abrindo o Messenger...' 'The bridge is already running; opening Messenger...' Green
@@ -107,15 +107,15 @@ function Invoke-WhatsMSN {
         }
         $open = @(Get-Process -Name msnmsgr,wlcomm -ErrorAction SilentlyContinue | Where-Object SessionId -eq $session)
         if ($open.Count -gt 0) {
-            Say 'O Messenger esta aberto sem o WhatsMessenger e precisa ser fechado antes.' 'Messenger is open without the bridge and must be closed first.' Yellow
+            Say 'O Messenger esta aberto sem o MSNZap e precisa ser fechado antes.' 'Messenger is open without the bridge and must be closed first.' Yellow
             $answer = Read-Host 'Fechar o Messenger agora? / Close Messenger now? [S/n]'
-            if ($answer -match '^\s*(n|no|nao)\s*$') { Stop-With 'Messenger is still open.' 'Feche o Messenger (inclusive o icone perto do relogio) e abra o WhatsMessenger de novo.' }
+            if ($answer -match '^\s*(n|no|nao)\s*$') { Stop-With 'Messenger is still open.' 'Feche o Messenger (inclusive o icone perto do relogio) e abra o MSNZap de novo.' }
             $open | Stop-Process -Force -ErrorAction SilentlyContinue
             $until = [DateTime]::UtcNow.AddSeconds(15)
             while (@(Get-Process -Name msnmsgr,wlcomm -ErrorAction SilentlyContinue).Count -gt 0 -and [DateTime]::UtcNow -lt $until) { Start-Sleep -Milliseconds 250 }
         }
     }
-    try { Assert-WlmClosed } catch { Stop-With $_.Exception.Message 'Feche o Messenger (inclusive o icone perto do relogio) e abra o WhatsMessenger de novo.' }
+    try { Assert-WlmClosed } catch { Stop-With $_.Exception.Message 'Feche o Messenger (inclusive o icone perto do relogio) e abra o MSNZap de novo.' }
     $certPath = Join-Path $dataDir 'loopback-cert.pem'
     $keyPath = Join-Path $dataDir 'loopback-key.pem'
     if (![IO.File]::Exists($certPath) -or ![IO.File]::Exists($keyPath)) {
@@ -132,7 +132,7 @@ function Invoke-WhatsMSN {
             Say 'O Windows vai perguntar se voce confia em um certificado para "localhost". Clique em SIM.' 'Windows will ask whether to trust a certificate for "localhost". Click YES.' Yellow
             Say 'Ele vale so para este PC (127.0.0.1) e para o seu usuario.' 'It is valid only for 127.0.0.1 and only for your Windows user.' Yellow
             try { Set-LoopbackTrust $dataDir Install } catch {
-                Stop-With "Could not trust the local certificate: $($_.Exception.Message)" 'Nao foi possivel confiar no certificado local. Se voce clicou em Nao, abra o WhatsMessenger de novo e clique em Sim.'
+                Stop-With "Could not trust the local certificate: $($_.Exception.Message)" 'Nao foi possivel confiar no certificado local. Se voce clicou em Nao, abra o MSNZap de novo e clique em Sim.'
             }
             Say 'Certificado local confiado.' 'Local certificate trusted.' Green
         }
@@ -140,7 +140,7 @@ function Invoke-WhatsMSN {
     if (!(Get-Command Get-NetTCPConnection -ErrorAction SilentlyContinue)) {
         throw 'Get-NetTCPConnection (NetTCPIP module, Windows 10 or later) is unavailable, so the bridge listeners cannot be verified. WLM was not started.'
     }
-    if ($Launcher) { Say 'Iniciando a ponte WhatsMessenger...' 'Starting the bridge...' Cyan }
+    if ($Launcher) { Say 'Iniciando a ponte MSNZap...' 'Starting the bridge...' Cyan }
     # Check actual socket ownership, not just a connect() to an arbitrary local service.
     $startArgs = @{ FilePath = $bridge; WorkingDirectory = $PSScriptRoot; PassThru = $true }
     if ($Autostart) { $startArgs.ArgumentList = '-no-browser' }
@@ -201,10 +201,10 @@ try {
     $null = Start-Transcript -Path $log -Append
     $transcript = $true
 } catch { Write-Host "(log unavailable: $($_.Exception.Message))" -ForegroundColor DarkGray }
-try { $Host.UI.RawUI.WindowTitle = 'WhatsMessenger' } catch { }
+try { $Host.UI.RawUI.WindowTitle = 'MSNZap' } catch { }
 $failed = $false
 try {
-    Say 'WhatsMessenger' 'WhatsApp no Windows Live Messenger 2009' Cyan
+    Say 'MSNZap' 'WhatsApp no Windows Live Messenger 2009' Cyan
     Invoke-WhatsMSN
 } catch {
     $failed = $true

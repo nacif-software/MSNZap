@@ -1,8 +1,8 @@
-<h1 align="center">WhatsMessenger</h1>
+<h1 align="center">MSNZap</h1>
 
 <p align="center">
   <b>Chat on WhatsApp from the real Windows Live Messenger 2009.</b><br>
-  The original MSN window, nudges and sounds included, talking to your own WhatsApp account. Everything runs on your PC.
+  The original MSN window and its classic sounds, talking to your own WhatsApp account. Everything runs on your PC.
 </p>
 
 <p align="center">
@@ -13,16 +13,16 @@
 
 ---
 
-WhatsMessenger is a small Go program that runs on your PC. It pretends to be the old Messenger servers for the original **Windows Live Messenger 2009** client, and connects to WhatsApp as a **linked device**, the same way WhatsApp Web does. Your WhatsApp chats and groups appear in your MSN contact list, and you can reply from the classic chat window.
+MSNZap is a small Go program that runs on your PC. It pretends to be the old Messenger servers for the original **Windows Live Messenger 2009** client, and connects to WhatsApp as a **linked device**, the same way WhatsApp Web does. Your WhatsApp chats and groups appear in your MSN contact list, and you can reply from the classic chat window.
 
 - 🖥️ **Real client.** This is the original `msnmsgr.exe`, not a web remake.
 - 🔒 **Local only.** It listens only on `127.0.0.1`. There is no server in the middle, no account to create and no telemetry.
 - 📱 **Your phone stays in charge.** You link it with a QR code, and you can unlink it from WhatsApp → *Linked devices* at any time.
 
 > [!WARNING]
-> **Unofficial hobby project**, not affiliated with Meta/WhatsApp, Microsoft or Escargot. It uses an unofficial WhatsApp protocol library ([whatsmeow](https://github.com/tulir/whatsmeow)). [WhatsApp's terms](https://faq.whatsapp.com/1217634902127718) forbid unofficial clients and can temporarily or permanently ban accounts that use them. Use it at your own risk.
+> **Unofficial hobby project**, not affiliated with or endorsed by Meta/WhatsApp, Microsoft or Escargot. MSN, Windows Live Messenger and WhatsApp are trademarks of their respective owners. It uses an unofficial WhatsApp protocol library ([whatsmeow](https://github.com/tulir/whatsmeow)). [WhatsApp's terms](https://faq.whatsapp.com/1217634902127718) forbid unofficial clients and can temporarily or permanently ban accounts that use them. Use it at your own risk.
 >
-> WhatsMessenger never asks for your Microsoft, Escargot or WhatsApp password, and it needs no Escargot account.
+> MSNZap never asks for your Microsoft, Escargot or WhatsApp password, and it needs no Escargot account.
 
 ## Features
 
@@ -73,7 +73,7 @@ WhatsMessenger is a small Go program that runs on your PC. It pretends to be the
                                  (Escargot Switcher INIs → 127.0.0.1)
 ```
 
-1. The Escargot-patched Messenger reads two small "Switcher" INI files that tell it which server to use. WhatsMessenger points them at `127.0.0.1`.
+1. The Escargot-patched Messenger reads two small "Switcher" INI files that tell it which server to use. MSNZap points them at `127.0.0.1`.
 2. `whatsmsn.exe` implements just enough of the Messenger protocols to sign in, load the contact list, chat and transfer files. Messenger needs HTTPS on 443, so the bridge generates a local certificate valid only for `localhost` / `127.0.0.1`, and you trust it for your Windows user only.
 3. On the WhatsApp side, the bridge is a regular linked device. Incoming messages are written to a local SQLite database before they are acknowledged, and are delivered when Messenger next signs in.
 
@@ -82,18 +82,18 @@ Code map: `internal/msnwire` (MSNP server), `internal/msnweb` (SOAP/web services
 ## Requirements
 
 - Windows 10 or later, x64. A dedicated Windows install or VM is recommended.
-- The English [Escargot-prepatched Windows Live Messenger 2009](https://www.escargot.chat/download/msn/lang/en/) (build 14.0.8117.0416). The installer downloads it for you if it's missing; WhatsMessenger does not ship any Microsoft or Escargot files.
+- The English [Escargot-prepatched Windows Live Messenger 2009](https://www.escargot.chat/download/msn/lang/en/) (build 14.0.8117.0416). The installer downloads it for you if it's missing; MSNZap does not ship any Microsoft or Escargot files.
 - A phone with WhatsApp to link.
 - Free local ports 80, 443 and 1863.
 
 ## Install
 
-1. Download **`WhatsMessenger-Setup.exe`** from [Releases](../../releases) and run it. Windows SmartScreen may warn because the installer isn't code-signed yet. Click **More info → Run anyway**, then approve the admin prompt.
+1. Download **`MSNZap-Setup.exe`** from [Releases](../../releases) and run it. Windows SmartScreen may warn because the installer isn't code-signed yet. Click **More info → Run anyway**, then approve the admin prompt.
 2. The installer handles the rest:
-   - If Messenger 2009 isn't installed, it downloads the official [Escargot Messenger 2009](https://www.escargot.chat/download/msn/lang/en/) package, checks its SHA-256 against a pinned hash, and installs it. WhatsMessenger itself never redistributes Microsoft or Escargot files.
+   - If Messenger 2009 isn't installed, it downloads the official [Escargot Messenger 2009](https://www.escargot.chat/download/msn/lang/en/) package, checks its SHA-256 against a pinned hash, and installs it. MSNZap itself never redistributes Microsoft or Escargot files.
    - It points Messenger at `127.0.0.1`, backing up the two Switcher INIs first, and adds Start menu and Desktop shortcuts.
-3. Open **WhatsMessenger** from the Start menu. On first run, Windows asks you to trust a certificate for `localhost` / `127.0.0.1`, for your user only. Click **Yes**.
-4. A private page opens in your browser. On your phone: **WhatsApp → Linked devices → Link a device**, then scan the QR code. If the code expires before you scan it, restart WhatsMessenger to get a new one.
+3. Open **MSNZap** from the Start menu. On first run, Windows asks you to trust a certificate for `localhost` / `127.0.0.1`, for your user only. Click **Yes**.
+4. A private page opens in your browser. On your phone: **WhatsApp → Linked devices → Link a device**, then scan the QR code. If the code expires before you scan it, restart MSNZap to get a new one.
 5. Messenger opens. Sign in with the **local ID and password shown on that page**. Never type your real Microsoft, Escargot or WhatsApp password into Messenger.
 
 Keep the black `whatsmsn.exe` window open while you use Messenger; that's the bridge. Use a dedicated Windows install, since routing applies to everyone using that copy of Messenger.
@@ -108,7 +108,7 @@ Keep the black `whatsmsn.exe` window open while you use Messenger; that's the br
 If PowerShell refuses to run the scripts, your execution policy is blocking them. On a managed PC, ask your administrator; don't weaken a policy you don't own.
 </details>
 
-**Windows 11 24H2, ESENT `-1038` error:** if sign-in reaches the address book but `wlcomm` reports error `-1038`, apply Escargot's Windows 11 compatibility patch from [their download page](https://www.escargot.chat/download/msn/lang/en/). Their patcher also rewrites routing to the public Escargot servers, so afterwards reinstall WhatsMessenger, or run `Configure-WLM.ps1 -Action Install -DedicatedInstallation` again. Don't delete the contact database to work around this error.
+**Windows 11 24H2, ESENT `-1038` error:** if sign-in reaches the address book but `wlcomm` reports error `-1038`, apply Escargot's Windows 11 compatibility patch from [their download page](https://www.escargot.chat/download/msn/lang/en/). Their patcher also rewrites routing to the public Escargot servers, so afterwards reinstall MSNZap, or run `Configure-WLM.ps1 -Action Install -DedicatedInstallation` again. Don't delete the contact database to work around this error.
 
 See the [usage guide](docs/USAGE.md) for details on groups, photos, read receipts, history import/recovery and display pictures.
 
@@ -122,7 +122,7 @@ See the [usage guide](docs/USAGE.md) for details on groups, photos, read receipt
 
 ## Uninstall
 
-1. Uninstall **WhatsMessenger** from Windows **Settings → Apps**. This restores the original INIs and offers to remove the local certificate. (Manual install: run `./Start-WhatsMSN.ps1 -RemoveTrust` in normal PowerShell, then `./Configure-WLM.ps1 -Action Restore` in admin PowerShell.)
+1. Uninstall **MSNZap** from Windows **Settings → Apps**. This restores the original INIs and offers to remove the local certificate. (Manual install: run `./Start-WhatsMSN.ps1 -RemoveTrust` in normal PowerShell, then `./Configure-WLM.ps1 -Action Restore` in admin PowerShell.)
 2. On your phone, remove the device under **Linked devices**.
 3. Optionally, delete `%LOCALAPPDATA%\WhatsMSN`. This discards the link, saved conversations and undelivered messages. Messenger's own history (and any `.whatsmsn-original` backups) live in the folder shown in its **Tools → Options → Messages** settings.
 
@@ -137,7 +137,7 @@ go test -mod=readonly ./...
 ./windows/Package.ps1        # writes dist/WhatsMSN-windows-amd64.zip
 ```
 
-The installer is cross-built on macOS/Linux with Go and NSIS (`brew install makensis`). It writes `dist/WhatsMessenger-Setup.exe`; see [installer/TESTING.md](installer/TESTING.md).
+The installer is cross-built on macOS/Linux with Go and NSIS (`brew install makensis`). It writes `dist/MSNZap-Setup.exe`; see [installer/TESTING.md](installer/TESTING.md).
 
 ```sh
 VERSION=0.1.0 installer/build.sh
@@ -149,9 +149,9 @@ Cross-compiling from macOS/Linux also works: `GOOS=windows GOARCH=amd64 go build
 
 ## FAQ
 
-**Is this an Escargot server?** No. Escargot is a public revival network where MSN users talk to each other. WhatsMessenger runs only on your own PC, and the only people you talk to are your WhatsApp contacts.
+**Is this an Escargot server?** No. Escargot is a public revival network where MSN users talk to each other. MSNZap runs only on your own PC, and the only people you talk to are your WhatsApp contacts.
 
-**Can I get banned from WhatsApp?** Possibly. WhatsMessenger uses the same multi-device protocol as WhatsApp Web, through whatsmeow, and doesn't automate or bulk-send anything. But WhatsApp's terms don't allow unofficial clients, and WhatsApp can restrict accounts that use them. Consider trying it with a secondary number first.
+**Can I get banned from WhatsApp?** Possibly. MSNZap uses the same multi-device protocol as WhatsApp Web, through whatsmeow, and doesn't automate or bulk-send anything. But WhatsApp's terms don't allow unofficial clients, and WhatsApp can restrict accounts that use them. Consider trying it with a secondary number first.
 
 **Mac or Linux?** The bridge itself is portable Go, but Messenger 2009 is a Windows app. Running it under Wine has not been tested.
 
@@ -165,5 +165,5 @@ Third-party licenses are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt). 
 
 ## License
 
-WhatsMessenger is free software, licensed under the [GNU General Public License v3.0 or later](LICENSE). Release builds include [whatsmeow](https://github.com/tulir/whatsmeow) (MPL-2.0) and [libsignal](https://github.com/tulir/libsignal) (GPL-3.0); see [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
+MSNZap is free software, licensed under the [GNU General Public License v3.0 or later](LICENSE). Release builds include [whatsmeow](https://github.com/tulir/whatsmeow) (MPL-2.0) and [libsignal](https://github.com/tulir/libsignal) (GPL-3.0); see [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
 

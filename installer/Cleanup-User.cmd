@@ -1,19 +1,19 @@
 @echo off
-rem Per-user cleanup started by the WhatsMessenger uninstaller through
+rem Per-user cleanup started by the MSNZap uninstaller through
 rem explorer.exe, so it runs as the signed-in user, NOT elevated.
 rem The uninstaller copies this file, Start-WhatsMSN.ps1 and LocalTrust.ps1
 rem into a temporary folder with remove-trust.flag and/or delete-data.flag.
 setlocal
-title WhatsMessenger
+title MSNZap
 set "HERE=%~dp0"
 set "PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 cd /d "%TEMP%"
 reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v WhatsMSN /f >nul 2>&1
 if exist "%LOCALAPPDATA%\WhatsMSN\autostart-applied" del /f /q "%LOCALAPPDATA%\WhatsMSN\autostart-applied" >nul 2>&1
 if not exist "%HERE%remove-trust.flag" goto data
-echo Removendo a confianca no certificado local do WhatsMessenger.
+echo Removendo a confianca no certificado local do MSNZap.
 echo Se o Windows pedir confirmacao, clique em Sim.
-echo (Removing WhatsMessenger's local certificate trust. If Windows asks, click Yes.)
+echo (Removing MSNZap's local certificate trust. If Windows asks, click Yes.)
 echo.
 "%PS%" -NoProfile -ExecutionPolicy Bypass -File "%HERE%Start-WhatsMSN.ps1" -RemoveTrust
 if errorlevel 1 goto failed

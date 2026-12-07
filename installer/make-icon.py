@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draw the original WhatsMessenger icon (installer/WhatsMessenger.ico).
+"""Draw the original MSNZap icon (installer/MSNZap.ico).
 
 A rounded green-to-blue speech bubble holding two white head-and-shoulders
 silhouettes. Deliberately not derived from, and not resembling, the MSN
@@ -71,7 +71,7 @@ def draw(size=SS):
 
 
 def main():
-    out = sys.argv[1] if len(sys.argv) > 1 else "WhatsMessenger.ico"
+    out = sys.argv[1] if len(sys.argv) > 1 else "MSNZap.ico"
     big = draw()
     sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]
     frames = [big.resize((n, n), Image.LANCZOS) for n in sizes]

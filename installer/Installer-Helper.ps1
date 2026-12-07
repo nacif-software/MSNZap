@@ -1,13 +1,13 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-Machine-wide steps for the WhatsMessenger NSIS installer and uninstaller.
+Machine-wide steps for the MSNZap NSIS installer and uninstaller.
 .DESCRIPTION
 Runs elevated, from 64-bit Windows PowerShell, next to WlmRouting.ps1 and
 Configure-WLM.ps1. It never touches HKCU, %LOCALAPPDATA% or certificate trust:
 all per-user work happens later in Start-WhatsMSN.ps1 -Launcher.
 Output is plain ASCII English (it is shown in the installer's details list);
-a transcript goes to %TEMP%\WhatsMessenger-install-powershell.log.
+a transcript goes to %TEMP%\MSNZap-install-powershell.log.
 
 Exit codes:
   0  success / supported WLM present / nothing running
@@ -91,7 +91,7 @@ function New-AdminOnlyDirectory {
         $id = New-Object Security.Principal.SecurityIdentifier $sid
         $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($id, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')))
     }
-    $dir = Join-Path $env:ProgramData ('WhatsMessenger-setup-' + [guid]::NewGuid().ToString('N'))
+    $dir = Join-Path $env:ProgramData ('MSNZap-setup-' + [guid]::NewGuid().ToString('N'))
     $null = [IO.Directory]::CreateDirectory($dir, $acl)
     return $dir
 }
@@ -107,7 +107,7 @@ function Get-Download ([string]$Url, [string]$Path, [long]$Expected) {
             $attempt++
             try {
                 $req = [Net.HttpWebRequest]::Create($Url)
-                $req.UserAgent = 'WhatsMessenger-Setup'
+                $req.UserAgent = 'MSNZap-Setup'
                 $req.Timeout = 60000
                 $req.ReadWriteTimeout = 60000
                 if ($done -gt 0) { $req.AddRange($done) }
@@ -184,7 +184,7 @@ function Invoke-Configure ([string]$Mode) {
 
 $code = 1
 $transcript = $false
-try { $null = Start-Transcript -Path (Join-Path $env:TEMP 'WhatsMessenger-install-powershell.log') -Append; $transcript = $true } catch { }
+try { $null = Start-Transcript -Path (Join-Path $env:TEMP 'MSNZap-install-powershell.log') -Append; $transcript = $true } catch { }
 try {
     Write-Host "Installer-Helper.ps1 -Action $Action ($([Environment]::OSVersion.VersionString), 64-bit process: $([Environment]::Is64BitProcess))"
     $result = switch ($Action) {

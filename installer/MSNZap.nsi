@@ -1,4 +1,4 @@
-; WhatsMessenger one-click installer (NSIS 3.x, Unicode, MUI2).
+; MSNZap one-click installer (NSIS 3.x, Unicode, MUI2).
 ; Build with installer/build.sh, which stages the files and passes
 ; -DSTAGE=<dir> -DOUTFILE=<exe> -DVERSION=<x.y.z>.
 ;
@@ -12,14 +12,14 @@ ManifestDPIAware true
 SetCompressor /SOLID lzma
 
 ; ---- Rename the product here (display name, folder, shortcuts). ----------
-!define PRODUCT_NAME "WhatsMessenger"
+!define PRODUCT_NAME "MSNZap"
 ; --------------------------------------------------------------------------
 !define APP_ID "WhatsMSN" ; internal, stable: uninstall key, mutex
-!define PUBLISHER "WhatsMSN contributors"
+!define PUBLISHER "MSNZap contributors"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_ID}"
 !define ESCARGOT_PAGE "https://www.escargot.chat/download/msn/lang/en/"
-!define LOGFILE "$TEMP\WhatsMessenger-install.log"
-!define PSLOG "$TEMP\WhatsMessenger-install-powershell.log"
+!define LOGFILE "$TEMP\MSNZap-install.log"
+!define PSLOG "$TEMP\MSNZap-install-powershell.log"
 !define STAGING "$INSTDIR\setup-staging"
 ; 64-bit Windows PowerShell from this 32-bit installer. -InputFormat None and
 ; -NonInteractive keep nsExec from hanging on stdin.
@@ -32,7 +32,7 @@ SetCompressor /SOLID lzma
   !error "Pass -DSTAGE=<staging dir> (use installer/build.sh)"
 !endif
 !ifndef OUTFILE
-  !define OUTFILE "WhatsMessenger-Setup.exe"
+  !define OUTFILE "MSNZap-Setup.exe"
 !endif
 
 Name "${PRODUCT_NAME}"
@@ -60,8 +60,8 @@ VIAddVersionKey /LANG=0 "LegalCopyright" "${PUBLISHER}"
 Var PrevInstall
 Var WlmAttempt
 
-!define MUI_ICON "${STAGE}\WhatsMessenger.ico"
-!define MUI_UNICON "${STAGE}\WhatsMessenger.ico"
+!define MUI_ICON "${STAGE}\MSNZap.ico"
+!define MUI_UNICON "${STAGE}\MSNZap.ico"
 !define MUI_ABORTWARNING
 !define MUI_COMPONENTSPAGE_NODESC
 
@@ -190,7 +190,7 @@ FunctionEnd
 !macro Shortcut lnk
   SetOutPath "$INSTDIR" ; becomes the shortcut's working directory
   ClearErrors
-  CreateShortcut "${lnk}" "$WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" '-NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\Start-WhatsMSN.ps1" -Launcher' "$INSTDIR\WhatsMessenger.ico" 0 SW_SHOWNORMAL "" "${PRODUCT_NAME}"
+  CreateShortcut "${lnk}" "$WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" '-NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\Start-WhatsMSN.ps1" -Launcher' "$INSTDIR\MSNZap.ico" 0 SW_SHOWNORMAL "" "${PRODUCT_NAME}"
   ${If} ${Errors}
     ${Log} "WARNING: could not create shortcut ${lnk}"
   ${Else}
@@ -349,13 +349,17 @@ Section "-Core" SecCore
   File "${STAGE}\Configure-WLM.ps1"
   File "${STAGE}\Installer-Helper.ps1"
   File "${STAGE}\Cleanup-User.cmd"
-  File "${STAGE}\WhatsMessenger.ico"
+  File "${STAGE}\MSNZap.ico"
   File "${STAGE}\README.md"
   File "${STAGE}\THIRD_PARTY_NOTICES.txt"
   !if /FileExists "${STAGE}\LICENSE"
     File "${STAGE}\LICENSE"
   !endif
   Delete "$INSTDIR\autostart.flag" ; re-created below only if still selected
+  ; Leftovers of the 0.1.0-rc1 test build, named "WhatsMessenger".
+  Delete "$SMPROGRAMS\WhatsMessenger.lnk"
+  Delete "$DESKTOP\WhatsMessenger.lnk"
+  Delete "$INSTDIR\WhatsMessenger.ico"
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
   ; All-users Start menu entry -> PowerShell launcher (keeps its console visible).
@@ -366,7 +370,7 @@ Section "-Core" SecCore
   WriteRegStr HKLM "${UNINST_KEY}" "DisplayName" "${PRODUCT_NAME}"
   WriteRegStr HKLM "${UNINST_KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKLM "${UNINST_KEY}" "Publisher" "${PUBLISHER}"
-  WriteRegStr HKLM "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\WhatsMessenger.ico"
+  WriteRegStr HKLM "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\MSNZap.ico"
   WriteRegStr HKLM "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM "${UNINST_KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKLM "${UNINST_KEY}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
@@ -385,7 +389,7 @@ Section "$(SecDesktopName)" SecDesktop
 SectionEnd
 
 ; The elevated installer only drops a marker; the launcher creates the
-; per-user Run entry the first time the user opens WhatsMessenger.
+; per-user Run entry the first time the user opens MSNZap.
 Section /o "$(SecAutostartName)" SecAutostart
   FileOpen $1 "$INSTDIR\autostart.flag" w
   FileWrite $1 "Start-WhatsMSN.ps1 -Launcher creates HKCU Run\WhatsMSN for each user on first start.$\r$\n"
@@ -447,7 +451,7 @@ Section "Uninstall"
     Delete "$LOCALAPPDATA\WhatsMSN\autostart-applied" ; so a reinstall can re-enable it
     ${If} $1 == "1"
     ${OrIf} $2 == "1"
-      StrCpy $3 "$TEMP\WhatsMessenger-cleanup"
+      StrCpy $3 "$TEMP\MSNZap-cleanup"
       RMDir /r "$3"
       CreateDirectory "$3"
       CopyFiles /SILENT "$INSTDIR\Cleanup-User.cmd" "$3"
@@ -476,7 +480,7 @@ Section "Uninstall"
   Delete "$INSTDIR\Configure-WLM.ps1"
   Delete "$INSTDIR\Installer-Helper.ps1"
   Delete "$INSTDIR\Cleanup-User.cmd"
-  Delete "$INSTDIR\WhatsMessenger.ico"
+  Delete "$INSTDIR\MSNZap.ico"
   Delete "$INSTDIR\README.md"
   Delete "$INSTDIR\THIRD_PARTY_NOTICES.txt"
   Delete "$INSTDIR\LICENSE"

@@ -88,7 +88,7 @@ func Open(ctx context.Context, dir string, sink bridge.Sink) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	c, err := openStore(ctx, db, sink, "")
+	c, err := openStore(ctx, db, sink, "MSNZap") // device name shown under Linked devices on the phone (new links only)
 	if err != nil { return nil, err }
 	c.primary = sink
 	if c.owner.IsEmpty() {

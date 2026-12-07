@@ -1,4 +1,4 @@
-WhatsMessenger (WhatsMSN) bundled dependency notices. Unmodified Go module sources and download URLs are listed with their licenses. Microsoft Messenger and Escargot Switcher are installed separately and not distributed here.
+MSNZap (formerly WhatsMSN) bundled dependency notices. Unmodified Go module sources and download URLs are listed with their licenses. Microsoft Messenger and Escargot Switcher are installed separately and not distributed here.
 
 --------
 filippo.io/edwards25519 v1.2.0
