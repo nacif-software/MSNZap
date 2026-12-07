@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"time"
 
 	"whatsmsn/internal/bridge"
@@ -163,7 +164,7 @@ func run() error {
 	if leaf.IsCA || !time.Now().Before(leaf.NotAfter) {
 		return errors.New("invalid or expired loopback leaf: renew using Windows setup")
 	}
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM) // SIGTERM: Windows console close, logoff and shutdown
 	defer cancel()
 	ns, err := listen(*msnp)
 	if err != nil {

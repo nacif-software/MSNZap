@@ -25,15 +25,41 @@ const emptyTile = "%3Cmsnobj%2F%3E"
 func publicPresence(name, object string) []byte {
 	// Some MSNP18 clients read the tile from extended presence too. Stock
 	// WLM 8117 uses the object field in the accompanying NLN instead.
-	return []byte("<Data><PSM></PSM><CurrentMedia></CurrentMedia><FriendlyName>" + html.EscapeString(name) + "</FriendlyName><UserTileLocation>" + object + "</UserTileLocation><DDP></DDP><SignatureSound></SignatureSound><Scene></Scene><ColorScheme></ColorScheme></Data>")
+	return []byte("<Data><PSM></PSM><CurrentMedia></CurrentMedia><FriendlyName>" + xmlText(name) + "</FriendlyName><UserTileLocation>" + object + "</UserTileLocation><DDP></DDP><SignatureSound></SignatureSound><Scene></Scene><ColorScheme></ColorScheme></Data>")
 }
 
 func escape(s string) string { return strings.ReplaceAll(url.QueryEscape(s), "+", "%20") }
 func display(c bridge.Contact) string {
-	if c.Name == "" {
+	name := xmlSafe(c.Name)
+	if name == "" {
 		return c.Email
 	}
-	return escape(c.Name)
+	return escape(name)
+}
+
+// xmlSafe drops what XML 1.0 cannot carry even as a character reference:
+// invalid UTF-8, C0 controls other than tab/LF/CR, U+FFFE/U+FFFF. WhatsApp
+// push names and group subjects are arbitrary strings from other users.
+func xmlSafe(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '\t' || r == '\n' || r == '\r' || r >= 0x20 && r <= 0xD7FF || r >= 0xE000 && r <= 0xFFFD || r >= 0x10000 && r <= 0x10FFFF {
+			return r
+		}
+		return -1
+	}, strings.ToValidUTF8(s, "\uFFFD"))
+}
+
+// xmlText is xmlSafe text escaped for XML character data or a quoted attribute.
+func xmlText(s string) string {
+	var b strings.Builder
+	_ = xml.EscapeText(&b, []byte(xmlSafe(s)))
+	return b.String()
+}
+
+// forwardADL is the server-initiated FL add carrying the contact's name.
+func forwardADL(email, name string) []byte {
+	local, domain, _ := strings.Cut(email, "@")
+	return []byte(fmt.Sprintf(`<ml><d n="%s"><c n="%s" l="1" t="1" f="%s"/></d></ml>`, xmlText(domain), xmlText(local), xmlText(name)))
 }
 
 type invite struct {
@@ -587,8 +613,7 @@ func (n *session) update(c bridge.Contact, changedPhoto, replay bool) bool {
 		// list. An AL-only roster row does not subscribe to presence.
 		// Never add AL, clear BL, or undo the client's explicit FL removal.
 		n.lists[email] |= 1
-		local, domain, _ := strings.Cut(c.Email, "@")
-		n.send("ADL 0", []byte(fmt.Sprintf(`<ml><d n="%s"><c n="%s" l="1" t="1" f="%s"/></d></ml>`, html.EscapeString(domain), html.EscapeString(local), html.EscapeString(c.Name))))
+		n.send("ADL 0", forwardADL(c.Email, c.Name))
 		// One address-book refresh suffices for an entire initial snapshot.
 	}
 	if changedPhoto {

@@ -56,6 +56,12 @@ func TestPrivateHistorySearchReadAndImport(t *testing.T) {
 		t.Fatal("invalid conversation/page accepted")
 	}
 	action := url.Values{"action": {"older"}, "peer": {email}}
+	if rp := req("GET", "history", "", nil).Header().Get("Referrer-Policy"); rp != "same-origin" {
+		t.Fatalf("Referrer-Policy %q: browsers send Origin: null on POST under no-referrer, breaking every form", rp)
+	}
+	if req("POST", "history", "null", action).Code != 403 || older != 0 {
+		t.Fatal("opaque-origin import permitted")
+	}
 	if req("POST", "history", "https://elsewhere.invalid", action).Code != 403 || older != 0 {
 		t.Fatal("cross-site import permitted")
 	}

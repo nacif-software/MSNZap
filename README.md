@@ -1,47 +1,169 @@
-# WhatsMSN
+<h1 align="center">WhatsMessenger</h1>
 
-Use the original **Windows Live Messenger 2009** as a desktop client for a single linked WhatsApp account. This is a local bridge, not an Escargot gateway on the public internet. Each Windows user links their own phone. The bridge does not require an Escargot, Microsoft, or Meta developer account.
+<p align="center">
+  <b>Chat on WhatsApp from the real Windows Live Messenger 2009.</b><br>
+  The original MSN window, nudges and sounds included, talking to your own WhatsApp account. Everything runs on your PC.
+</p>
 
-## Windows setup
+<p align="center">
+  <img src="docs/media/demo.gif" alt="Replying to a WhatsApp contact from a Windows Live Messenger 2009 chat window" width="800">
+</p>
 
-1. On a dedicated Windows installation, install the English [Escargot-prepatched Messenger 2009, build 14.0.8117.0416](https://www.escargot.chat/download/msn/lang/en/), including its **Windows Live Communications Platform**. An unpacked `msnmsgr.exe` alone is not sufficient. Do not use an existing shared Messenger installation: the routing configuration applies to everyone using that copy. Exit both Messenger and `wlcomm` before setup.
-2. Extract the complete `WhatsMSN-windows-amd64.zip` into one folder. From **administrator PowerShell** in that folder, run `./Configure-WLM.ps1 -Action Install -DedicatedInstallation`. This backs up and replaces only the two executable-specific Switcher INIs. It does not install a service, change the system proxy, or edit HOSTS. The configurator checks the client hashes before changing anything.
-3. In a **normal, non-elevated PowerShell** in the same folder run `./Start-WhatsMSN.ps1 -TrustLocalCertificate`. Review the Windows trust prompt: the one-year certificate is a non-CA server leaf for `127.0.0.1` and `localhost`, in **CurrentUser** only. Do not trust certificates for Microsoft domains. The bridge needs free loopback ports 80 (configuration), 443 (authenticated web services), and 1863 (Messenger); stop or reconfigure conflicts yourself. Do not expose these ports or forward them through a proxy.
-4. The bridge opens a private pairing window in your default browser. In WhatsApp on your phone choose **Linked devices → Link a device** and scan the QR. Treat this window, its URL, and the QR as credentials. Do not share them. In the original Messenger window sign in with the **local ID and password shown on the pairing page**. Never enter your real Microsoft, Escargot, or WhatsApp password. On later launches run `./Start-WhatsMSN.ps1` without the trust flag. If a code expires before pairing, restart the bridge for a fresh one.
+<p align="center"><sub>Contact names and messages are blurred for privacy.</sub></p>
 
-The scripts require permission to execute under your organization's PowerShell policy. Do not weaken a managed policy; use an approved signed distribution or have your administrator review and provision the installation.
+---
 
-**Windows 11 contact-store error:** if sign-in reaches the address book but `wlcomm` reports ESENT `-1038` (session-sharing violation), see [Escargot's WLM 2009 compatibility package](https://www.escargot.chat/download/msn/lang/en/). Its compatibility files belong in the application's `Windows Live\Contacts` folder, **not** Windows System32 or SysWOW64. The vendor helper also rewrites Messenger and Contacts routing to public Escargot hosts. If using the helper, run it **before** configuring WhatsMSN; do not retry local sign-in until both Switcher INIs point to `127.0.0.1`. Do not delete an existing contact database to treat `-1038`.
+WhatsMessenger is a small Go program that runs on your PC. It pretends to be the old Messenger servers for the original **Windows Live Messenger 2009** client, and connects to WhatsApp as a **linked device**, the same way WhatsApp Web does. Your WhatsApp chats and groups appear in your MSN contact list, and you can reply from the classic chat window.
 
-## Contacts and conversations
+- 🖥️ **Real client.** This is the original `msnmsgr.exe`, not a web remake.
+- 🔒 **Local only.** It listens only on `127.0.0.1`. There is no server in the middle, no account to create and no telemetry.
+- 📱 **Your phone stays in charge.** You link it with a QR code, and you can unlink it from WhatsApp → *Linked devices* at any time.
 
-- The roster combines saved contacts, people found in synced direct chats, and WhatsApp groups you already belong to. Unsaved contacts use a name or phone number when available. Calls, video, arbitrary documents, and WhatsApp status posts are not supported.
-- **Groups:** open **[Grupo] _group name_** in Messenger. Incoming texts show who wrote them; replying sends to the WhatsApp group, not to that person. Two groups with the same name remain separate conversations. Use WhatsApp to create groups, manage participants, or change permissions. A group entry is a conversation shortcut, not a claim that its members are online.
-- Messenger's list has room for 1,500 contacts and groups combined. WhatsMSN selects the most recent by the last incoming **or** outgoing message, then fills empty slots with contacts that have no known messages. Your names stay unchanged, so Messenger keeps its own visual sorting. For the exact newest-first list, open **Browse conversation history** on the private bridge page. Contacts outside the Messenger list remain searchable there; their saved history is not deleted.
-- A verified group is available for reading and photos even if you cannot post. **(somente leitura)** means WhatsApp will not accept your outgoing messages there. Unavailable or private photos are not replaced with a fabricated image.
-- **Conversation photos:** in a Messenger chat, use **Send a file** and choose a JPEG or PNG (up to 8 MiB, 24 megapixels, and 8,192 pixels per side). This sends a normal WhatsApp photo to that person or group. An incoming photo is a native file invitation: choose **Accept** to download and save it, or **Decline** to discard the invitation. Captions arrive as chat text. There is no browser link, and the bridge does not write received photos into a local album. An unanswered offer expires after seven days; WhatsApp may stop serving the image earlier. View-once and disappearing images are not offered. Old history imports do not generate file invitations. Read-only groups can receive but cannot send photos.
-- Receiving or accepting a file, opening a conversation, viewing a display picture, or browsing/importing history does not send a WhatsApp read receipt. Only a text or photo successfully sent from Messenger authorizes receipts for earlier live incoming messages in that conversation. Messages that arrive during the send, other chats, and history without per-message unread information are excluded. WhatsApp's own privacy settings still apply.
-- **Online** means you sent that contact a WhatsApp message less than 60 days ago. Sending from your phone or Messenger counts; an incoming message or read receipt does not. This is an activity filter, not the phone’s actual presence. The bridge can count only the outbound messages WhatsApp shares with this linked device.
-- Open an offline contact and send plain text normally. Live and offline Messenger texts go through the same linked account. From the private pairing page, choose **Browse conversation history** to search a contact, read saved text from both sides, or request older messages. **Import recent chats from phone** requests recent conversations; the phone decides what history is available. Previously discarded messages cannot be reconstructed locally. Importing history does not open new chats or send messages to your contacts. Profile photos depend on the contact’s privacy settings.
-- `%LOCALAPPDATA%\WhatsMSN` contains private linked-device keys, Messenger credentials and plaintext conversation history. Native Messenger history, when enabled in **Tools → Options → Messages**, also lives in the message-history folder displayed there. Do not share either folder in bug reports. Stop the bridge before backing it up. Unlinking the device on your phone revokes WhatsApp access; it does not erase files that Messenger saved itself.
-- To include recovered phone messages in the original Messenger history viewer, enable both history options under **Tools → Options → Messages**, then exit Messenger from its notification-area icon. In the bridge history page select **Show saved WhatsApp messages in Messenger → Update Messenger history files**. Reopen Messenger. Existing native conversations are preserved; the bridge does not rewrite Messenger’s logs while it is running.
-- If the existing device cannot retrieve older chats, the history page offers **temporary history recovery**. This creates a separate linked session; it does not replace the device that handles Messenger. Scan its QR with the same WhatsApp account and leave the phone connected. Recovery asks for up to 60 days but only imports what the phone supplies. Choose **Finish and remove temporary device** when done. If removal is not confirmed, use WhatsApp’s Linked devices screen to remove only the temporary recovery entry.
-- In a conversation, the original WLM 2009 client retrieves a contact's new display picture while that contact appears online. An offline contact can show a cached picture or a gray silhouette; the bridge does not fake online status to fetch one. The private history page's **View WhatsApp profile photo** also works for offline contacts when WhatsApp lets your account see the photo.
-- Your own photo comes from the linked WhatsApp account, not from a roster contact. To select it manually, open **View my WhatsApp profile photo** in the private history page, save the PNG, then choose **Change display picture → Browse** in Messenger. Choosing a picture in Messenger does not change your WhatsApp profile.
+> [!WARNING]
+> **Unofficial hobby project**, not affiliated with Meta/WhatsApp, Microsoft or Escargot. It uses an unofficial WhatsApp protocol library ([whatsmeow](https://github.com/tulir/whatsmeow)). [WhatsApp's terms](https://faq.whatsapp.com/1217634902127718) forbid unofficial clients and can temporarily or permanently ban accounts that use them. Use it at your own risk.
+>
+> WhatsMessenger never asks for your Microsoft, Escargot or WhatsApp password, and it needs no Escargot account.
 
-## Build and verify
+## Features
 
-Use Go 1.26 or newer (the module file records the dependencies), on Windows x64. From the repository root:
+| | |
+|---|---|
+| 💬 **Text chats** | Send and receive 1:1 messages in the native MSN conversation window. |
+| 👥 **Groups** | WhatsApp groups appear as `[Grupo] name`. Incoming messages show who wrote them; replies go to the group. Groups you can't post in are marked `(somente leitura)`. |
+| 🖼️ **Photos** | Send a JPEG or PNG with MSN's **Send a file**. Incoming photos arrive as native file-transfer invitations. Captions arrive as text. |
+| 🧑 **Display pictures** | Contacts' WhatsApp profile photos become MSN display pictures, when their privacy settings allow it. |
+| 📇 **Contact list** | Saved contacts, people you've chatted with, and your groups. If you have more than 1,500, the most recently active ones are included; the rest stay searchable on the history page. |
+| 🟢 **"Online" = recently active** | A contact shows online if *you* messaged them in the last 60 days, so the people you actually talk to rise to the top. (This is not WhatsApp's real presence.) |
+| ✉️ **Offline messages** | Messages that arrive while Messenger is closed are queued and delivered when you sign in. Texting an offline contact works too. |
+| 🙈 **Discreet read receipts** | Opening a chat, viewing a photo or browsing history never sends blue ticks. Receipts go out only after you reply from Messenger. |
+| 🗂️ **History browser** | A private local web page to search all conversations, read both sides, import recent chats from your phone, or request older messages. |
+| ⏪ **History recovery** | A temporary second linked device asks your phone for up to 60 days of history. Click **Finish** to remove it; an unfinished session expires after 15 minutes. |
+| 📜 **Native MSN history** | Optionally write saved WhatsApp messages into Messenger's own history viewer. Your existing logs are preserved. |
+| 🔔 **Classic sounds & emoticons** | The original new-message sound, toast and window flash. Text emoticons arrive on WhatsApp as plain text. (Nudges stay local and aren't sent to WhatsApp.) |
 
-```powershell
-go test -mod=readonly ./internal/bridge ./internal/wa ./internal/msnweb ./internal/msnwire ./internal/pairui ./internal/wlmhistory ./cmd/whatsmsn
-./windows/Package.ps1
+### Screenshots
+
+<p align="center">
+  <img src="docs/media/contact-list.png" alt="Signed in to Messenger with WhatsApp groups as [Grupo] contacts" width="800"><br>
+  <sub>Your WhatsApp groups and chats in the Messenger contact list.</sub>
+</p>
+<p align="center">
+  <img src="docs/media/chat.png" alt="A WhatsApp conversation inside an MSN chat window" width="800"><br>
+  <sub>A WhatsApp conversation in the classic chat window.</sub>
+</p>
+
+### Not supported (yet)
+
+- Voice notes, audio, video, documents and stickers are not played or downloaded in Messenger. They arrive as a short notice, such as `[Mensagem de voz — abra no celular]`, so you know to check your phone. Locations arrive with a map link, and contact cards and polls arrive as text summaries. View-once media is never shown.
+- Voice/video calls, nudges, WhatsApp Status, reactions, message edits and deletions, and typing indicators.
+- Your MSN status and personal message are not sent to WhatsApp, and contacts never show as Away or Busy.
+- Creating or managing groups. Use your phone for that.
+
+## How it works
+
+```
+ Your phone (WhatsApp)  ⇄  WhatsApp servers  ⇄  whatsmeow (linked device)
+                                                       │
+                                            whatsmsn.exe (127.0.0.1)
+                       ┌───────────────────────────────┼────────────────────────────┐
+                 :1863 MSNP18 server        :443 / :80 Messenger web services    random port
+                 (chats, presence,          (sign-in, address book,              private pairing &
+                  files, avatars)            offline messages)                   history page
+                       └──────────────── Windows Live Messenger 2009 ─────────────────┘
+                                 (Escargot Switcher INIs → 127.0.0.1)
 ```
 
-The ZIP belongs under `dist/`. It does not include any Microsoft client files, Escargot DLLs, or user/account data. The Go service implements the local Messenger-facing endpoints; [whatsmeow](https://github.com/tulir/whatsmeow) implements the WhatsApp multi-device connection. No official WhatsApp client support or availability guarantee is implied.
+1. The Escargot-patched Messenger reads two small "Switcher" INI files that tell it which server to use. WhatsMessenger points them at `127.0.0.1`.
+2. `whatsmsn.exe` implements just enough of the Messenger protocols to sign in, load the contact list, chat and transfer files. Messenger needs HTTPS on 443, so the bridge generates a local certificate valid only for `localhost` / `127.0.0.1`, and you trust it for your Windows user only.
+3. On the WhatsApp side, the bridge is a regular linked device. Incoming messages are written to a local SQLite database before they are acknowledged, and are delivered when Messenger next signs in.
 
-**Live acceptance check:** send one short text to a consenting contact, confirm it reaches their phone, and have them reply. Check that both messages appear under the same contact, your outbound message makes the contact appear online, and their reply does not independently extend the 60-day window. Reopen the conversation to check history, then restart the bridge and Messenger without unlinking. A WhatsApp server acknowledgment by itself is not proof of receipt on the phone.
+Code map: `internal/msnwire` (MSNP server), `internal/msnweb` (SOAP/web services), `internal/wa` (WhatsApp client), `internal/bridge` (state, roster, history), `internal/pairui` (private web page), `internal/wlmhistory` (native history export), `windows/` (setup scripts).
 
-## Undo
+## Requirements
 
-Exit Messenger and the bridge. In non-elevated PowerShell run `./Start-WhatsMSN.ps1 -RemoveTrust` to remove the managed leaf; in administrator PowerShell run `./Configure-WLM.ps1 -Action Restore` to restore the original INIs. Unlink the WhatsApp device on your phone. Deleting `%LOCALAPPDATA%\WhatsMSN` discards the linked account, saved conversations and undelivered messages. Messenger's own history and any `.whatsmsn-original` history backups are separate; manage those in the folder shown in its Messages settings. Messenger and Contacts can be uninstalled separately in Windows Apps. To renew an expired leaf, remove its trust, retire the old PEM certificate and key, and run first-time trust setup again.
+- Windows 10 or later, x64. A dedicated Windows install or VM is recommended.
+- The English [Escargot-prepatched Windows Live Messenger 2009](https://www.escargot.chat/download/msn/lang/en/) (build 14.0.8117.0416). The installer downloads it for you if it's missing; WhatsMessenger does not ship any Microsoft or Escargot files.
+- A phone with WhatsApp to link.
+- Free local ports 80, 443 and 1863.
+
+## Install
+
+1. Download **`WhatsMessenger-Setup.exe`** from [Releases](../../releases) and run it. Windows SmartScreen may warn because the installer isn't code-signed yet. Click **More info → Run anyway**, then approve the admin prompt.
+2. The installer handles the rest:
+   - If Messenger 2009 isn't installed, it downloads the official [Escargot Messenger 2009](https://www.escargot.chat/download/msn/lang/en/) package, checks its SHA-256 against a pinned hash, and installs it. WhatsMessenger itself never redistributes Microsoft or Escargot files.
+   - It points Messenger at `127.0.0.1`, backing up the two Switcher INIs first, and adds Start menu and Desktop shortcuts.
+3. Open **WhatsMessenger** from the Start menu. On first run, Windows asks you to trust a certificate for `localhost` / `127.0.0.1`, for your user only. Click **Yes**.
+4. A private page opens in your browser. On your phone: **WhatsApp → Linked devices → Link a device**, then scan the QR code. If the code expires before you scan it, restart WhatsMessenger to get a new one.
+5. Messenger opens. Sign in with the **local ID and password shown on that page**. Never type your real Microsoft, Escargot or WhatsApp password into Messenger.
+
+Keep the black `whatsmsn.exe` window open while you use Messenger; that's the bridge. Use a dedicated Windows install, since routing applies to everyone using that copy of Messenger.
+
+<details>
+<summary>Manual install (ZIP + PowerShell, no installer)</summary>
+
+1. Install the English Escargot-prepatched Messenger 2009 (build 14.0.8117.0416) with its Windows Live Communications Platform. Exit Messenger and `wlcomm`.
+2. Extract `WhatsMSN-windows-amd64.zip`. From **administrator** PowerShell in that folder, run `./Configure-WLM.ps1 -Action Install -DedicatedInstallation`. It verifies the Messenger binaries' hashes and rewrites only the two Switcher INIs. It installs no service and doesn't touch your proxy, HOSTS file or firewall.
+3. From a **normal (non-admin)** PowerShell, run `./Start-WhatsMSN.ps1 -TrustLocalCertificate` the first time, then `./Start-WhatsMSN.ps1` after that.
+
+If PowerShell refuses to run the scripts, your execution policy is blocking them. On a managed PC, ask your administrator; don't weaken a policy you don't own.
+</details>
+
+**Windows 11 24H2, ESENT `-1038` error:** if sign-in reaches the address book but `wlcomm` reports error `-1038`, apply Escargot's Windows 11 compatibility patch from [their download page](https://www.escargot.chat/download/msn/lang/en/). Their patcher also rewrites routing to the public Escargot servers, so afterwards reinstall WhatsMessenger, or run `Configure-WLM.ps1 -Action Install -DedicatedInstallation` again. Don't delete the contact database to work around this error.
+
+See the [usage guide](docs/USAGE.md) for details on groups, photos, read receipts, history import/recovery and display pictures.
+
+## Privacy & security
+
+- **Everything stays local.** All listeners are bound to `127.0.0.1`. Browser requests are rejected by the Messenger endpoints, and the private page uses a random secret URL with strict CSP. There is no telemetry.
+- **Your data folder is sensitive.** `%LOCALAPPDATA%\WhatsMSN` holds your WhatsApp linked-device keys, the local Messenger credentials and **plaintext** message history. Don't share it in bug reports, and stop the bridge before backing it up.
+- **Treat the pairing page, its URL and its QR code as passwords.**
+- **Unlinking wipes local history.** If you unlink the device from your phone, the bridge clears its local database (history and queued messages) on its next connection.
+- **Other people on the same PC.** Other Windows users on the same machine can reach `127.0.0.1` too. The randomly generated local password is what keeps them out, so use a dedicated Windows install.
+
+## Uninstall
+
+1. Uninstall **WhatsMessenger** from Windows **Settings → Apps**. This restores the original INIs and offers to remove the local certificate. (Manual install: run `./Start-WhatsMSN.ps1 -RemoveTrust` in normal PowerShell, then `./Configure-WLM.ps1 -Action Restore` in admin PowerShell.)
+2. On your phone, remove the device under **Linked devices**.
+3. Optionally, delete `%LOCALAPPDATA%\WhatsMSN`. This discards the link, saved conversations and undelivered messages. Messenger's own history (and any `.whatsmsn-original` backups) live in the folder shown in its **Tools → Options → Messages** settings.
+
+The local certificate is valid for one year. To renew it, remove its trust, delete the old PEM certificate and key, then run the first-time trust step again.
+
+## Build from source
+
+Requires Go 1.26+. Run on Windows x64:
+
+```powershell
+go test -mod=readonly ./...
+./windows/Package.ps1        # writes dist/WhatsMSN-windows-amd64.zip
+```
+
+The installer is cross-built on macOS/Linux with Go and NSIS (`brew install makensis`). It writes `dist/WhatsMessenger-Setup.exe`; see [installer/TESTING.md](installer/TESTING.md).
+
+```sh
+VERSION=0.1.0 installer/build.sh
+```
+
+Cross-compiling from macOS/Linux also works: `GOOS=windows GOARCH=amd64 go build ./cmd/whatsmsn`.
+
+**Manual acceptance check:** send a short text to a consenting contact and confirm it reaches their phone. Have them reply, and check that both messages appear under the same contact. Then restart the bridge and Messenger without unlinking, and confirm the history is still there.
+
+## FAQ
+
+**Is this an Escargot server?** No. Escargot is a public revival network where MSN users talk to each other. WhatsMessenger runs only on your own PC, and the only people you talk to are your WhatsApp contacts.
+
+**Can I get banned from WhatsApp?** Possibly. WhatsMessenger uses the same multi-device protocol as WhatsApp Web, through whatsmeow, and doesn't automate or bulk-send anything. But WhatsApp's terms don't allow unofficial clients, and WhatsApp can restrict accounts that use them. Consider trying it with a secondary number first.
+
+**Mac or Linux?** The bridge itself is portable Go, but Messenger 2009 is a Windows app. Running it under Wine has not been tested.
+
+## Credits
+
+- [whatsmeow](https://github.com/tulir/whatsmeow) by Tulir Asokan, for the WhatsApp multi-device protocol.
+- [Escargot](https://escargot.chat), for keeping Messenger alive and for the patched client and Switcher.
+- The MSN protocol documentation community.
+
+Third-party licenses are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt). WhatsApp is a trademark of WhatsApp LLC / Meta; MSN and Windows Live are trademarks of Microsoft. They are used here only to describe compatibility.
+
+## License
+
+WhatsMessenger is free software, licensed under the [GNU General Public License v3.0 or later](LICENSE). Release builds include [whatsmeow](https://github.com/tulir/whatsmeow) (MPL-2.0) and [libsignal](https://github.com/tulir/libsignal) (GPL-3.0); see [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
+
