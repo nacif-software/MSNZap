@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WhatsMSN · Conversation history</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;background:#f2f6fa;color:#162331;margin:0}main{max-width:46rem;margin:3vh auto;padding:1.5rem;background:white;border:1px solid #ced9e3;border-radius:1rem}h1{font-size:1.5rem}button,input{font:inherit;padding:.35em .55em}small,time{color:#536679}article{border-top:1px solid #ced9e3;padding:.7rem 0}article p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}form{margin:.8rem 0}ul{padding-left:1.4rem}nav a{margin-right:1rem}</style></head>
+<body><main><nav><a href="./">WhatsMSN</a>{{if .Peer.Email}}<a href="history">All conversations</a>{{end}}</nav>
+<h1>{{if .Peer.Email}}{{.Peer.Name}}{{else}}Conversation history{{end}}</h1>
+{{if .Notice}}<p role="status">{{.Notice}}</p>{{end}}
+{{if .Peer.Email}}
+<p><small>Saved on this PC · local times</small></p>
+<p><a href="history?peer={{.Peer.Email}}&amp;photo=1">View WhatsApp profile photo</a></p>
+{{range .Entries}}<article><b>{{if .Outbound}}You{{else}}{{$.Peer.Name}}{{end}}</b> · <time>{{.Timestamp.Local.Format "Jan 2, 2006 15:04"}}</time><p>{{.Text}}</p></article>
+{{else}}<p>No text has been saved here for this chat yet.</p>{{end}}
+{{if .Before}}<a href="history?peer={{.Peer.Email}}&amp;before={{.Before}}">See older saved messages</a>{{end}}
+<form method="post" action="history"><input type="hidden" name="peer" value="{{.Peer.Email}}"><button name="action" value="older">Request older messages from phone</button></form>
+{{else}}
+<p><a href="self-photo.png">View my WhatsApp profile photo</a></p>
+<form method="get" action="history"><label>Find a contact or group <input name="q" type="search" value="{{.Query}}" maxlength="120" placeholder="Contact or group name"></label> <button>Search</button></form>
+{{if .Query}}<ul>{{range .Matches}}<li><a href="history?peer={{.Email}}">{{.Name}}</a></li>{{else}}<li>No matching contacts or groups.</li>{{end}}</ul>{{if .More}}<small>Showing the first 50 matches. Refine your search.</small>{{end}}{{end}}
+{{if not .Query}}<h2>Conversations by last message</h2><p><small>Newest first, whether you sent or received the message. Opening a conversation here does not mark messages as read in WhatsApp.</small></p><ol>{{range .Recent}}<li><a href="history?peer={{.Email}}">{{.Name}}</a></li>{{else}}<li>No more conversations on this page.</li>{{end}}</ol><nav aria-label="Conversation pages">{{if .HasPrev}}<a href="history?offset={{.Prev}}">Newer conversations</a>{{end}}{{if .Next}}<a href="history?offset={{.Next}}">Older conversations</a>{{end}}</nav>{{end}}
+<form method="post" action="history"><button name="action" value="recent">Import recent chats from phone</button></form><p><small>The phone decides which messages it can share. Import does not send a chat message or mark anything unread.</small></p>
+<p><a href="recovery">Recover older chats with a temporary linked device</a></p>
+{{end}}
+<details><summary>Show saved WhatsApp messages in Messenger</summary><p>In Messenger, enable both history options in <b>Tools → Options → Messages</b>, then exit Messenger from its notification-area icon. Keep the bridge running.</p>
+<form method="post" action="history">{{if .Peer.Email}}<input type="hidden" name="peer" value="{{.Peer.Email}}">{{end}}<button name="action" value="export">Update Messenger history files</button></form>
+<p>Reopen Messenger and use <b>View message history</b> in the conversation. This copy is stored in the per-user folder selected in Messenger.</p></details>
+</main></body></html>

@@ -1,0 +1,17 @@
+/dist/
+/whatsmsn.exe
+
+# Per-user WhatsApp sessions, Messenger credentials and local diagnostics.
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.pem
+*.key
+*.pfx
+*.log
+messenger-password
+messenger-ticket-key
+*.whatsmsn-original
+.env
+.env.*
