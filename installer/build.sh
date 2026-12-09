@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Cross-build the MSNZap Windows installer from macOS/Linux.
-# Requires: Go (see go.mod), NSIS 3.x makensis (brew install makensis).
+# Build the MSNZap Windows installer from macOS, Linux, or Git Bash on Windows.
+# Requires: Go (see go.mod) and NSIS 3.x makensis on PATH.
 # Output: dist/MSNZap-Setup.exe (+ its SHA-256).
 # Env: VERSION=x.y.z (default 0.1.0)
 set -euo pipefail
@@ -35,4 +35,8 @@ makensis -V2 -WX -INPUTCHARSET UTF8 -DVERSION="$version" -DSTAGE="$stage" -DOUTF
 
 echo "==> done"
 ls -l "$out"
-shasum -a 256 "$out"
+if command -v sha256sum >/dev/null; then
+  sha256sum "$out"
+else
+  shasum -a 256 "$out"
+fi

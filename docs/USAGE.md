@@ -2,6 +2,15 @@
 
 Detailed behavior notes. For setup, see the [README](../README.md).
 
+## Messenger rejects the password after linking WhatsApp
+
+Scanning the QR links the phone; it does not sign Messenger in. If Messenger
+offers a saved account, **Retry** sends its saved password again. After a clean
+data reset that password is no longer valid, even if the Messenger ID is the
+same. Cancel the prompt, choose to sign in with a different account, and enter
+the ID and local password shown on the **current** MSNZap pairing page. Do not
+unlink the phone, delete your data, or change Windows firewall or TLS settings.
+
 ## Contacts and conversations
 
 - The roster combines saved contacts, people found in synced direct chats, and WhatsApp groups you already belong to. Unsaved contacts use a name or phone number when available. Calls, video, arbitrary documents, and WhatsApp status posts are not supported.
@@ -16,5 +25,5 @@ Detailed behavior notes. For setup, see the [README](../README.md).
 - To include recovered phone messages in the original Messenger history viewer, enable both history options under **Tools → Options → Messages**, then exit Messenger from its notification-area icon. In the bridge history page select **Show saved WhatsApp messages in Messenger → Update Messenger history files**. Reopen Messenger. Existing native conversations are preserved; the bridge does not rewrite Messenger’s logs while it is running.
 - If the existing device cannot retrieve older chats, the history page offers **temporary history recovery**. This creates a separate linked session; it does not replace the device that handles Messenger. Scan its QR with the same WhatsApp account and leave the phone connected. Recovery asks for up to 60 days but only imports what the phone supplies. Choose **Finish and remove temporary device** when done. If removal is not confirmed, use WhatsApp’s Linked devices screen to remove only the temporary recovery entry.
 - In a conversation, the original WLM 2009 client retrieves a contact's new display picture while that contact appears online. An offline contact can show a cached picture or a gray silhouette; the bridge does not fake online status to fetch one. The private history page's **View WhatsApp profile photo** also works for offline contacts when WhatsApp lets your account see the photo.
-- Your own photo comes from the linked WhatsApp account, not from a roster contact. To select it manually, open **View my WhatsApp profile photo** in the private history page, save the PNG, then choose **Change display picture → Browse** in Messenger. Choosing a picture in Messenger does not change your WhatsApp profile.
+- When you sign in to Messenger on Windows, MSNZap asks Messenger to set your display picture from your linked WhatsApp account. If WhatsApp has no photo to share, your current Messenger picture stays unchanged. If automatic selection fails, open **View my WhatsApp profile photo** on the private history page, save the PNG, then choose **Change display picture → Browse** in Messenger. Selecting a picture in Messenger never changes your WhatsApp profile.
 

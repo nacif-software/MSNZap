@@ -7,7 +7,9 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"fmt"
+	"log"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -36,9 +38,25 @@ func legacyToken(c bridge.Config, expires time.Time) string {
 }
 
 func (s *server) rst(ctx context.Context, w http.ResponseWriter, h, op *node) {
+	// Keep request data out of diagnostics. IDCRL reports the same sign-in
+	// error for several failures; trace only which validation step failed.
+	reject := func(reason, code, message string) {
+		if os.Getenv("WHATSMSN_TRACE") == "1" {
+			log.Printf("Passport rejected: %s", reason)
+		}
+		fault(w, soap12, code, message)
+	}
 	cred := h.child("Security", "UsernameToken")
-	if !strings.EqualFold(cred.value("Username"), s.cfg.Email) || !equal(cred.value("Password"), s.cfg.Password) {
-		fault(w, soap12, "", "Authentication failed")
+	if cred == nil {
+		reject("missing-security-token", "wst:InvalidRequest", "Invalid ticket request")
+		return
+	}
+	if !strings.EqualFold(cred.value("Username"), s.cfg.Email) {
+		reject("credentials-username", "wst:FailedAuthentication", "Authentication failed")
+		return
+	}
+	if !equal(cred.value("Password"), s.cfg.Password) {
+		reject("credentials-password", "wst:FailedAuthentication", "Authentication failed")
 		return
 	}
 	now := time.Now().UTC().Truncate(time.Second)
@@ -51,7 +69,7 @@ func (s *server) rst(ctx context.Context, w http.ResponseWriter, h, op *node) {
 		reqs = []*node{op}
 	}
 	if len(reqs) == 0 || len(reqs) > 32 {
-		fault(w, soap12, "", "Invalid ticket request")
+		reject("request-count", "wst:InvalidRequest", "Invalid ticket request")
 		return
 	}
 	var out strings.Builder
@@ -60,7 +78,7 @@ func (s *server) rst(ctx context.Context, w http.ResponseWriter, h, op *node) {
 		ep := r.child("AppliesTo", "EndpointReference")
 		addr := ep.value("Address")
 		if r.name.Space != trust || r.name.Local != "RequestSecurityToken" || addr == "" || len(addr) > 128 {
-			fault(w, soap12, "", "Unsupported ticket request")
+			reject("request-shape", "wst:InvalidRequest", "Unsupported ticket request")
 			return
 		}
 		aud := strings.ToLower(addr)
@@ -80,7 +98,7 @@ func (s *server) rst(ctx context.Context, w http.ResponseWriter, h, op *node) {
 			aud = "storage.msn.com"
 		case "messenger.msn.com", "contacts.msn.com", "messengersecure.live.com", "spaces.msn.com", "spaces.live.com", "storage.msn.com", "livecontacts.live.com", "sup.live.com":
 		default:
-			fault(w, soap12, "", "Unsupported token audience")
+			reject("audience", "wst:InvalidRequest", "Unsupported token audience")
 			return
 		}
 		if tokenXML == "" {

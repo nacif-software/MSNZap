@@ -224,7 +224,7 @@ func run() error {
 	go func() { errs <- ui.Serve(local) }()
 	go func() { errs <- soap.Serve(tls.NewListener(secure, soap.TLSConfig)) }()
 	go func() { errs <- discovery.Serve(config) }()
-	go func() { errs <- msnwire.Serve(ctx, ns, h, cfg) }()
+	go func() { errs <- msnwire.Serve(ctx, ns, h, cfg, ownerPictureOnSignIn(h, cfg.Email)) }()
 	go h.Run(ctx)
 	fmt.Println("Private pairing window (do not share this URL):", page.URL())
 	if !*noBrowser {

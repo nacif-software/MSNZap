@@ -71,6 +71,47 @@ func TestUnknownOperationTraceOmitsRequestData(t *testing.T) {
 	}
 }
 
+func TestPassportFaultDistinguishesCredentialsFromInvalidRequest(t *testing.T) {
+	f := setup(t)
+	t.Setenv("WHATSMSN_TRACE", "1")
+	var captured bytes.Buffer
+	previous := log.Writer()
+	log.SetOutput(&captured)
+	t.Cleanup(func() { log.SetOutput(previous) })
+	const attempted = "private-attempt"
+	for _, tc := range []struct {
+		name, password, trace, subcode, authState, reqStatus, detail string
+	}{
+		{"wrong password", attempted, "credentials-password", "wst:FailedAuthentication", "0x80048800", "0x80048821", "0x80048821"},
+		{"empty collection", f.c.Password, "request-count", "wst:InvalidRequest", "", "", "0x80048820"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			captured.Reset()
+			h := `<Security><UsernameToken><Username>` + f.c.Email + `</Username><Password>` + esc(tc.password) + `</Password></UsernameToken></Security>`
+			res := f.request("POST", f.c.WebURL+"/RST2.srf", "", soap(soap12, h, `<RequestMultipleSecurityTokens xmlns="`+pp+`"/>`))
+			var fault struct {
+				State   string `xml:"Header>pp>authstate"`
+				Status  string `xml:"Header>pp>reqstatus"`
+				Subcode string `xml:"Body>Fault>Code>Subcode>Value"`
+				Detail  string `xml:"Body>Fault>Detail>error>value"`
+			}
+			if err := xml.Unmarshal(res.Body.Bytes(), &fault); err != nil {
+				t.Fatal(err)
+			}
+			if res.Code != http.StatusOK || fault.State != tc.authState || fault.Status != tc.reqStatus || fault.Subcode != tc.subcode || fault.Detail != tc.detail {
+				t.Fatalf("unexpected Passport fault: HTTP %d, %+v", res.Code, fault)
+			}
+			if strings.Contains(res.Body.String(), "RequestedSecurityToken") || strings.Contains(res.Body.String(), tc.trace) {
+				t.Fatal("Passport issued a token or disclosed an internal check in a fault")
+			}
+			line := captured.String()
+			if !strings.Contains(line, "Passport rejected: "+tc.trace) || strings.Contains(line, attempted) || strings.Contains(line, f.c.Email) || strings.Contains(line, f.c.Password) {
+				t.Fatal("trace must identify the failed check without including credentials")
+			}
+		})
+	}
+}
+
 func setup(t *testing.T) *fixture {
 	t.Helper()
 	dir := t.TempDir()
@@ -186,9 +227,6 @@ func (f *fixture) login(t *testing.T) map[string]string {
 	if len(out) != 5 || strings.Contains(res.Body.String(), f.c.Ticket) {
 		t.Fatal("missing tokens or exposed root secret")
 	}
-	if bad := f.request("POST", u, "", strings.Replace(body, esc(f.c.Password), "incorrect", 1)); bad.Code == 200 || strings.Contains(bad.Body.String(), "BinarySecurityToken") {
-		t.Fatal("bad password accepted")
-	}
 	if res := f.request("POST", strings.Replace(u, "https:", "http:", 1), "", body); res.Code != 403 {
 		t.Fatal("cleartext login accepted")
 	}
@@ -283,13 +321,20 @@ func TestOwnerRoamingTile(t *testing.T) {
 	token := f.login(t)["storage.msn.com"]
 	getProfile := func(cid uint64, resource string) *httptest.ResponseRecorder {
 		header := `<StorageUserHeader xmlns="` + storage + `"><TicketToken>` + esc(token) + `</TicketToken></StorageUserHeader>`
-		body := fmt.Sprintf(`<GetProfile xmlns="%s"><profileHandle><Alias><Name>%d</Name><NameSpace>MyCidStuff</NameSpace></Alias><RelationshipName>MyProfile</RelationshipName><ResourceID>%s</ResourceID></profileHandle><profileAttributes><ExpressionProfileAttributes><StaticUserTilePublicURL>true</StaticUserTilePublicURL><Photo>true</Photo></ExpressionProfileAttributes></profileAttributes></GetProfile>`, storage, cid, resource)
+		body := fmt.Sprintf(`<GetProfile xmlns="%s"><profileHandle><Alias><Name>%d</Name><NameSpace>MyCidStuff</NameSpace></Alias><RelationshipName>MyProfile</RelationshipName><ResourceID>%s</ResourceID></profileHandle><profileAttributes><ResourceID>true</ResourceID><DateModified>true</DateModified><ExpressionProfileAttributes><DisplayNameLastModified>true</DisplayNameLastModified><PersonalStatusLastModified>true</PersonalStatusLastModified><StaticUserTilePublicURL>1</StaticUserTilePublicURL><Photo>1</Photo></ExpressionProfileAttributes></profileAttributes></GetProfile>`, storage, cid, resource)
 		return f.request("POST", f.c.WebURL+"/storageservice/SchematizedStore.asmx", "", soap(soap11, header, body))
 	}
 	res := getProfile(CID(f.c.Email), "")
 	n, err := parse(res.Body)
 	if err != nil { t.Fatal(err) }
 	profile := n.child("Body", "GetProfileResponse", "GetProfileResult", "ExpressionProfile")
+	// GetProfileResultType in the Storage 2008 schema requires both last-modified
+	// elements even when the personal status is empty.
+	for _, name := range []string{"PersonalStatusLastModified", "DisplayNameLastModified"} {
+		if _, err := time.Parse(time.RFC3339, profile.value(name)); err != nil {
+			t.Fatalf("missing or invalid %s: %v", name, err)
+		}
+	}
 	url := profile.value("StaticUserTilePublicURL")
 	if url == "" || profile.value("Photo", "DocumentStreams", "DocumentStream", "PreAuthURL") != url {
 		t.Fatal("storage did not advertise the owner stream")

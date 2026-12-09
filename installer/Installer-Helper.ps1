@@ -15,13 +15,14 @@ Exit codes:
   20 Messenger or the bridge running   21 could not close them
   30 download failed                   32 downloaded file failed the SHA-256 pin
   31 Escargot installer failed or timed out
+  33 Contacts compatibility step failed; routing was not attempted
   40 routing (Configure-WLM.ps1 -Action Install) failed
   41 restore incomplete (Configure-WLM.ps1 -Action Restore)
   1  unexpected error
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory=$true)][ValidateSet('Detect','Running','StopApps','InstallWlm','Configure','Restore')][string]$Action,
+    [Parameter(Mandatory=$true)][ValidateSet('Detect','Running','StopApps','InstallWlm','Compat24H2','Configure','Restore')][string]$Action,
     [switch]$Interactive
 )
 $ErrorActionPreference = 'Stop'
@@ -42,6 +43,21 @@ $WlmZipSize = 28028122
 $WlmZipSha256 = '4606CDE0E20FAD5A382EEA6441740332796D37830F76BBDBF948BE9FB47AB08E'
 $WlmExeName = 'escargot-wlm-14.0.8117.0416-en.exe'
 $WlmExeSha256 = 'E0D0450780AF50CCF46408DD46321A9D611E700D3B9258FBABA0FF995AEB7B75'
+
+# Same official download page, "Windows 11 version 24H2". The January 2025
+# Wayback capture has SHA-1 (base32) JXUC3J3JZUJ3XPCA63ZDDBIZ6QRCKVPX.
+# No documented silent switch. Read just these two embedded x86 PE images as
+# data; the pinned GUI would also change routing. Ranges are file offsets in
+# this exact executable, NOT RVAs or signatures to scan for in newer releases.
+$CompatZipUrl = 'https://static.nina.chat/distro/EscargotWin24H2.zip'
+$CompatZipSize = 21369476
+$CompatZipSha256 = '125213062071F17AED267CDE94ECFB3193CA21CACEC2C82F257C0CFDE1F17AE8'
+$CompatExeName = 'EscargotWin11Patcher.exe'
+$CompatExeSha256 = '07679968F6148ADC3F4F2208C139793B9773A55E52129D3DF9AC7DBA55643729'
+$CompatImages = @(
+    @{Name='esent.dll'; Offset=20302581; Size=1699328; Hash='6A4D96AC83989D47D80332E41E627F2607A3B2167E1A5D8E21361136C4424633'},
+    @{Name='esentprf.dll'; Offset=22001909; Size=38912; Hash='FBDD3BB4BF8F6854AA4E7E6AD4F86EA3E62363C86D87D2DE884DC343A58C7D07'}
+)
 
 . "$PSScriptRoot\WlmRouting.ps1"
 
@@ -137,25 +153,32 @@ function Get-Download ([string]$Url, [string]$Path, [long]$Expected) {
     } finally { $fs.Dispose() }
 }
 
+function Expand-PinnedMember ($Zip, $ZipHash, $Name, $MemberHash) {
+    $hash = (Get-FileHash -LiteralPath $Zip -Algorithm SHA256).Hash
+    Write-Host "SHA-256 $hash"
+    if ($hash -ne $ZipHash) { throw "ZIP SHA-256 mismatch: expected $ZipHash." }
+    Add-Type -AssemblyName System.IO.Compression
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $exe = Join-Path ([IO.Path]::GetDirectoryName($Zip)) $Name
+    $archive = [IO.Compression.ZipFile]::OpenRead($Zip)
+    try {
+        $entry = $archive.GetEntry($Name)
+        if (!$entry) { throw "$Name not found in verified ZIP." }
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $exe, $false)
+    } finally { $archive.Dispose() }
+    if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ne $MemberHash) {
+        throw "$Name SHA-256 mismatch: expected $MemberHash."
+    }
+    return $exe
+}
+
 function Install-Wlm {
     $dir = New-AdminOnlyDirectory
     try {
         $zip = Join-Path $dir 'escargot-wlm-14.0.8117.0416-en.zip'
         try { Get-Download $WlmZipUrl $zip $WlmZipSize } catch { Write-Host "Download failed: $($_.Exception.Message)"; return 30 }
-        $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
-        Write-Host "SHA-256 $hash"
-        if ($hash -ne $WlmZipSha256) { Write-Host "SHA-256 mismatch: expected $WlmZipSha256. The file was NOT run."; return 32 }
-        Add-Type -AssemblyName System.IO.Compression
-        Add-Type -AssemblyName System.IO.Compression.FileSystem
-        $exe = Join-Path $dir $WlmExeName
-        $archive = [IO.Compression.ZipFile]::OpenRead($zip)
-        try {
-            $entry = @($archive.Entries | Where-Object { $_.FullName -ceq $WlmExeName })
-            if ($entry.Count -ne 1) { Write-Host "$WlmExeName not found in the ZIP."; return 32 }
-            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry[0], $exe, $false)
-        } finally { $archive.Dispose() }
-        $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
-        if ($hash -ne $WlmExeSha256) { Write-Host "Inner installer SHA-256 mismatch ($hash). The file was NOT run."; return 32 }
+        try { $exe = Expand-PinnedMember $zip $WlmZipSha256 $WlmExeName $WlmExeSha256 }
+        catch { Write-Host "Verification failed. The file was NOT run: $($_.Exception.Message)"; return 32 }
         Write-Host 'Verified. Running the Escargot Messenger installer...'
         if ($Interactive) { $p = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru }
         else { $p = Start-Process -FilePath $exe -ArgumentList '/S' -WorkingDirectory $dir -PassThru }
@@ -168,6 +191,85 @@ function Install-Wlm {
     } finally {
         try { Remove-Item -LiteralPath $dir -Recurse -Force } catch { Write-Host "Could not remove $dir ($($_.Exception.Message))" }
     }
+}
+
+function Test-CompatImage ($Folder, $Image) {
+    $file = Join-Path $Folder $Image.Name
+    if (!(Test-Path -LiteralPath $file)) { return $false }
+    Assert-RegularWlmPath $file
+    if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $Image.Hash) {
+        throw "Unexpected $file. Refusing to overwrite it. Check the Contacts installation."
+    }
+    return $true
+}
+
+function Install-CompatImages ($Folder, $Patcher, $Missing) {
+    # Stage in the destination so files inherit its ACL and can be published
+    # atomically without replacing anything (including a concurrent install).
+    $staged = @{}
+    $created = @()
+    $stream = [IO.File]::OpenRead($Patcher)
+    try {
+        $buf = New-Object byte[] 65536
+        foreach ($image in $Missing) {
+            $tmp = Join-Path $Folder ([guid]::NewGuid().ToString('N') + '.tmp')
+            $out = [IO.File]::Open($tmp, 'CreateNew', 'Write', 'None')
+            $staged[$image.Name] = $tmp
+            try {
+                $stream.Position = $image.Offset
+                $left = $image.Size
+                while ($left -gt 0) {
+                    $n = $stream.Read($buf, 0, [Math]::Min($left, $buf.Length))
+                    if (!$n) { throw "Truncated $($image.Name) in compatibility package." }
+                    $out.Write($buf, 0, $n)
+                    $left -= $n
+                }
+            } finally { $out.Dispose() }
+            if ((Get-FileHash -LiteralPath $tmp -Algorithm SHA256).Hash -ne $image.Hash) {
+                throw "Embedded $($image.Name) SHA-256 mismatch."
+            }
+        }
+        foreach ($image in $Missing) {
+            $dest = Join-Path $Folder $image.Name
+            [IO.File]::Move($staged[$image.Name], $dest)
+            $created += $dest
+        }
+        foreach ($image in $CompatImages) {
+            if (!(Test-CompatImage $Folder $image)) { throw "Installed $($image.Name) missing." }
+        }
+    } catch {
+        foreach ($file in $created) { [IO.File]::Delete($file) }
+        throw
+    } finally {
+        $stream.Dispose()
+        foreach ($tmp in $staged.Values) { [IO.File]::Delete($tmp) }
+    }
+}
+
+function Install-Compat24H2 {
+    $build = [int](Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -Name CurrentBuildNumber).CurrentBuildNumber
+    if ($build -lt 26100) { Write-Host "Windows build $build does not require the Contacts fix."; return 0 }
+    try {
+        Assert-WlmClosed
+        $components = @(Get-WlmComponents)
+        foreach ($exe in $components) { Assert-PrepatchedWlm $exe }
+        $folder = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Windows Live\Contacts'
+        if ($components -notcontains (Join-Path $folder 'wlcomm.exe')) {
+            throw "Refusing to install compatibility DLLs outside the supported Contacts folder: $folder."
+        }
+        $missing = @($CompatImages | Where-Object { !(Test-CompatImage $folder $_) })
+        if (!$missing.Count) { Write-Host 'Contacts compatibility files already verified; no download needed.'; return 0 }
+        $dir = New-AdminOnlyDirectory
+        try {
+            $zip = Join-Path $dir 'EscargotWin24H2.zip'
+            Get-Download $CompatZipUrl $zip $CompatZipSize
+            $exe = Expand-PinnedMember $zip $CompatZipSha256 $CompatExeName $CompatExeSha256
+            Assert-WlmClosed
+            Install-CompatImages $folder $exe $missing
+            Write-Host "Verified Contacts compatibility files in $folder. The patcher was not run."
+        } finally { Remove-Item -LiteralPath $dir -Recurse -Force }
+        return 0
+    } catch { Write-Host "Contacts compatibility failed: $($_.Exception.Message)"; return 33 }
 }
 
 function Invoke-Configure ([string]$Mode) {
@@ -192,6 +294,7 @@ try {
         'Running'    { Test-Running }
         'StopApps'   { Stop-Apps }
         'InstallWlm' { Install-Wlm }
+        'Compat24H2' { Install-Compat24H2 }
         'Configure'  { Invoke-Configure 'Install' }
         'Restore'    { Invoke-Configure 'Restore' }
     }

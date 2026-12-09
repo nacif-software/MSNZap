@@ -122,14 +122,14 @@ LangString MsgSilentFailed ${LANG_PORTUGUESEBR} "A instalação automática do M
 LangString MsgSilentFailed ${LANG_ENGLISH} "The automatic Messenger installation did not finish.$\r$\n$\r$\nOpen Escargot's Messenger installer on screen to finish it manually?"
 LangString MsgManualWlm ${LANG_PORTUGUESEBR} "Instale o Messenger pela página oficial da Escargot que foi aberta no navegador:$\r$\n$\r$\nWLM 2009 > Download Patched, extraia o ZIP e execute escargot-wlm-14.0.8117.0416-en.exe (não execute RUN_AFTER_INSTALL.exe).$\r$\n$\r$\nDepois clique em Repetir. Cancelar interrompe a instalação."
 LangString MsgManualWlm ${LANG_ENGLISH} "Install Messenger from Escargot's official page that opened in your browser:$\r$\n$\r$\nWLM 2009 > Download Patched, extract the ZIP and run escargot-wlm-14.0.8117.0416-en.exe (do not run RUN_AFTER_INSTALL.exe).$\r$\n$\r$\nThen click Retry. Cancel stops the installation."
-LangString Msg24H2 ${LANG_PORTUGUESEBR} "Este é o Windows 11 24H2 ou mais recente. Nele, o Messenger pode dizer que a lista de contatos não está disponível (erro -1038).$\r$\n$\r$\nA Escargot oferece um patch de compatibilidade (EscargotWin24H2). Ele precisa ser aplicado ANTES de o ${PRODUCT_NAME} configurar o Messenger.$\r$\n$\r$\nAbrir a página da Escargot para baixar e executar o patch agora?"
-LangString Msg24H2 ${LANG_ENGLISH} "This is Windows 11 24H2 or later, where Messenger may report that the contact list is unavailable (error -1038).$\r$\n$\r$\nEscargot offers a compatibility patcher (EscargotWin24H2). It must be applied BEFORE ${PRODUCT_NAME} configures Messenger.$\r$\n$\r$\nOpen Escargot's page to download and run the patcher now?"
-LangString Msg24H2Wait ${LANG_PORTUGUESEBR} "Na página da Escargot, baixe o patch para Windows 11 24H2, extraia o ZIP e execute EscargotWin11Patcher.exe. Feche o Messenger se ele abrir.$\r$\n$\r$\nQuando terminar, clique em OK para continuar a instalação."
-LangString Msg24H2Wait ${LANG_ENGLISH} "On Escargot's page, download the Windows 11 24H2 patcher, extract the ZIP and run EscargotWin11Patcher.exe. Close Messenger if it opens.$\r$\n$\r$\nWhen finished, click OK to continue setup."
+LangString Det24H2 ${LANG_PORTUGUESEBR} "Verificando a compatibilidade do catálogo de contatos com esta versão do Windows..."
+LangString Det24H2 ${LANG_ENGLISH} "Checking Contacts compatibility with this version of Windows..."
+LangString Msg24H2Failed ${LANG_PORTUGUESEBR} "Não foi possível verificar ou instalar a correção de compatibilidade do catálogo de contatos. O roteamento não foi alterado. Consulte ${PSLOG} e execute a instalação novamente."
+LangString Msg24H2Failed ${LANG_ENGLISH} "Could not verify or install the Contacts compatibility fix. Routing was not changed. Check ${PSLOG} and run setup again."
 LangString DetConfigure ${LANG_PORTUGUESEBR} "Configurando o Messenger para usar o ${PRODUCT_NAME} (127.0.0.1)..."
 LangString DetConfigure ${LANG_ENGLISH} "Routing Messenger to ${PRODUCT_NAME} (127.0.0.1)..."
-LangString MsgConfigureFailed ${LANG_PORTUGUESEBR} "Não foi possível configurar o Messenger. Nada foi copiado para Arquivos de Programas.$\r$\n$\r$\nEnvie estes logs:$\r$\n${LOGFILE}$\r$\n${PSLOG}"
-LangString MsgConfigureFailed ${LANG_ENGLISH} "Could not configure Messenger. Nothing was copied to Program Files.$\r$\n$\r$\nPlease send these logs:$\r$\n${LOGFILE}$\r$\n${PSLOG}"
+LangString MsgConfigureFailed ${LANG_PORTUGUESEBR} "Não foi possível configurar o roteamento do Messenger.$\r$\n$\r$\nConsulte estes logs:$\r$\n${LOGFILE}$\r$\n${PSLOG}"
+LangString MsgConfigureFailed ${LANG_ENGLISH} "Could not configure Messenger routing.$\r$\n$\r$\nCheck these logs:$\r$\n${LOGFILE}$\r$\n${PSLOG}"
 LangString MsgUnexpected ${LANG_PORTUGUESEBR} "Erro inesperado (código $0). Envie estes logs:$\r$\n${LOGFILE}$\r$\n${PSLOG}"
 LangString MsgUnexpected ${LANG_ENGLISH} "Unexpected error (code $0). Please send these logs:$\r$\n${LOGFILE}$\r$\n${PSLOG}"
 LangString MsgAborted ${LANG_PORTUGUESEBR} "Instalação cancelada. Logs: ${LOGFILE}"
@@ -320,21 +320,14 @@ Section "-Core" SecCore
   !insertmacro EnsureClosed "${STAGING}"
   Call EnsureWlm
 
-  ; Windows 11 24H2+ (build 26100): offer Escargot's ESENT patcher before routing.
-  ReadRegStr $1 HKLM "SOFTWARE\Microsoft\Windows NT\CurrentVersion" "CurrentBuildNumber"
-  ${Log} "Windows build $1"
-  ${If} $PrevInstall == ""
-  ${AndIf} $1 >= 26100
-    MessageBox MB_YESNO|MB_ICONINFORMATION "$(Msg24H2)" /SD IDNO IDNO skip24h2
-      ${Log} "Opening Escargot page for the 24H2 patcher."
-      !insertmacro RunUnelevated "${ESCARGOT_PAGE}"
-      MessageBox MB_OK|MB_ICONINFORMATION "$(Msg24H2Wait)" /SD IDOK
-      Call EnsureWlm
-    skip24h2:
+  ; An upstream WLM installer may have opened Messenger after detection.
+  !insertmacro EnsureClosed "${STAGING}"
+  DetailPrint "$(Det24H2)"
+  ${Helper} "${STAGING}" "-Action Compat24H2"
+  ${If} $0 != 0
+    !insertmacro Fail "$(Msg24H2Failed)"
   ${EndIf}
 
-  ; The Escargot installer may have launched Messenger; routing needs it closed.
-  !insertmacro EnsureClosed "${STAGING}"
   DetailPrint "$(DetConfigure)"
   ${Helper} "${STAGING}" "-Action Configure"
   ${If} $0 != 0

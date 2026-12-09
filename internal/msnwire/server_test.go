@@ -182,7 +182,7 @@ func fixture(t *testing.T) (*bridge.Hub, bridge.Config) {
 	cfg := bridge.Config{Email: "me@whatsmsn.invalid", Password: "fixture-pass", Ticket: "only-for-this-test", WebURL: "https://localhost", MSNPAddr: ln.Addr().String()}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- Serve(ctx, ln, hub, cfg) }()
+	go func() { done <- Serve(ctx, ln, hub, cfg, nil) }()
 	t.Cleanup(func() {
 		cancel()
 		select {
