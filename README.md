@@ -34,7 +34,7 @@ MSNZap is a small Go program that runs on your PC. It pretends to be the old Mes
 | 🧑 **Display pictures** | Contacts' WhatsApp profile photos become MSN display pictures, when their privacy settings allow it. |
 | 📇 **Contact list** | Saved contacts, people you've chatted with, and your groups. If you have more than 1,500, the most recently active ones are included; the rest stay searchable on the history page. |
 | 🟢 **"Online" = recently active** | A contact shows online if *you* messaged them in the last 60 days, so the people you actually talk to rise to the top. (This is not WhatsApp's real presence.) |
-| ✉️ **Offline messages** | Messages that arrive while Messenger is closed are queued and delivered when you sign in. Texting an offline contact works too. |
+| ✉️ **Offline messages** | Messages that arrive while Messenger is closed are queued. At sign-in, only those from the last 30 minutes open a window; older ones arrive when you open a chat with that contact, and all of them are on the history page. Texting an offline contact works too. |
 | 🙈 **Discreet read receipts** | Opening a chat, viewing a photo or browsing history never sends blue ticks. Receipts go out only after you reply from Messenger. |
 | 🗂️ **History browser** | A private local web page to search all conversations, read both sides, import recent chats from your phone, or request older messages. |
 | ⏪ **History recovery** | A temporary second linked device asks your phone for up to 60 days of history. Click **Finish** to remove it; an unfinished session expires after 15 minutes. |

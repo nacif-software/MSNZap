@@ -716,6 +716,10 @@ func (n *session) issue(c bridge.Contact) (invite, bool) {
 // The durable queue is authoritative. Subscribe before snapshotting it; a
 // message event is only a wakeup, not a second copy to transmit. Text is
 // delivered on write; file offers stay durable until a peer ACK or decline.
+// RingWindow limits which queued messages open a conversation window by
+// themselves. Older ones wait until the user opens a chat with that contact.
+var RingWindow = 30 * time.Minute
+
 func (n *session) deliver() {
 	if !n.ready {
 		return
@@ -758,6 +762,11 @@ func (n *session) deliver() {
 			if b.incoming(e.Text) == nil {
 				n.hub.Delivered(e.MessageID)
 			}
+			continue
+		}
+		if !e.Sent.IsZero() && time.Since(e.Sent) > RingWindow {
+			// Backlog from while MSNZap/Messenger was closed: don't pop a window
+			// for it. It stays queued and arrives when the user opens a chat.
 			continue
 		}
 		if i, ok := n.issue(c); ok {
