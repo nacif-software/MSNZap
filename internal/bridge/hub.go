@@ -36,6 +36,9 @@ type Event struct {
 	Text, MessageID string
 	Picture         []byte // immutable selected profile bytes; never persisted
 	Image           ImageOffer
+	// Sent is the WhatsApp timestamp of a queued message or image offer;
+	// zero when unknown (for example, inbox rows from before history existed).
+	Sent time.Time
 }
 type Sink interface {
 	SetGroupStates(map[string]GroupState) error
@@ -392,6 +395,18 @@ func (h *Hub) Pending() []Event {
 	}
 	h.fail(rows.Err())
 	rows.Close()
+	for i := range pending {
+		// Group inbox IDs are "group\x00<room>\x00<stanza id>"; history keeps the stanza id.
+		e := &pending[i]
+		mid := strings.TrimPrefix(e.MessageID, "group\x00"+e.Contact.ID+"\x00")
+		var sent int64
+		err := h.db.QueryRow(`SELECT stamp FROM history WHERE peer=? AND mid=? AND outbound=0`, e.Contact.ID, mid).Scan(&sent)
+		if err == nil {
+			e.Sent = time.UnixMilli(sent)
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			h.fail(err)
+		}
+	}
 	return h.pendingImages(pending)
 }
 func (h *Hub) Delivered(mid string) {

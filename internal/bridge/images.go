@@ -84,7 +84,7 @@ func storeImage(tx *sql.Tx, peer, owner string, img *incomingImage) error {
 
 // Called with hub.mu held and no open rows on the single SQL connection.
 func (h *Hub) pendingImages(events []Event) []Event {
-	rows, err := h.db.Query(`SELECT r.id,r.email,r.name,r.last_outbound,r.group_grant,i.key,i.size,i.mime FROM image_offers i JOIN roster r ON r.id=i.peer WHERE i.expires>? AND (r.id NOT GLOB '*@g.us' OR r.group_grant<>0) ORDER BY i.rowid`, time.Now().Unix())
+	rows, err := h.db.Query(`SELECT r.id,r.email,r.name,r.last_outbound,r.group_grant,i.key,i.size,i.mime,i.expires FROM image_offers i JOIN roster r ON r.id=i.peer WHERE i.expires>? AND (r.id NOT GLOB '*@g.us' OR r.group_grant<>0) ORDER BY i.rowid`, time.Now().Unix())
 	if err != nil {
 		h.fail(err)
 		return events
@@ -95,10 +95,12 @@ func (h *Hub) pendingImages(events []Event) []Event {
 		var ms int64
 		var grant groupGrant
 		var mime string
-		if err := rows.Scan(&e.Contact.ID, &e.Contact.Email, &e.Contact.Name, &ms, &grant, &e.Image.Key, &e.Image.Size, &mime); err != nil {
+		var expires int64
+		if err := rows.Scan(&e.Contact.ID, &e.Contact.Email, &e.Contact.Name, &ms, &grant, &e.Image.Key, &e.Image.Size, &mime, &expires); err != nil {
 			h.fail(err)
 			return events
 		}
+		e.Sent = time.Unix(expires, 0).Add(-offerLifetime) // expires = WhatsApp timestamp + offerLifetime
 		if ms != 0 {
 			e.Contact.LastOutbound = time.UnixMilli(ms)
 		}
