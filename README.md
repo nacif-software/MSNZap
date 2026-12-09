@@ -31,7 +31,7 @@ MSNZap is a small Go program that runs on your PC. It pretends to be the old Mes
 | 💬 **Text chats** | Send and receive 1:1 messages in the native MSN conversation window. |
 | 👥 **Groups** | WhatsApp groups appear as `[Grupo] name`. Incoming messages show who wrote them; replies go to the group. Groups you can't post in are marked `(somente leitura)`. |
 | 🖼️ **Photos** | Send a JPEG or PNG with MSN's **Send a file**. Incoming photos arrive as native file-transfer invitations. Captions arrive as text. |
-| 🧑 **Display pictures** | Contacts' WhatsApp profile photos become MSN display pictures, when their privacy settings allow it. |
+| 🧑 **Display pictures** | Messenger sets your own display picture from WhatsApp at sign-in. Contacts' pictures appear when their privacy settings allow it. |
 | 📇 **Contact list** | Saved contacts, people you've chatted with, and your groups. If you have more than 1,500, the most recently active ones are included; the rest stay searchable on the history page. |
 | 🟢 **"Online" = recently active** | A contact shows online if *you* messaged them in the last 60 days, so the people you actually talk to rise to the top. (This is not WhatsApp's real presence.) |
 | ✉️ **Offline messages** | Messages that arrive while Messenger is closed are queued. At sign-in, only those from the last 30 minutes open a window; older ones arrive when you open a chat with that contact, and all of them are on the history page. Texting an offline contact works too. |
@@ -91,6 +91,7 @@ Code map: `internal/msnwire` (MSNP server), `internal/msnweb` (SOAP/web services
 1. Download **`MSNZap-Setup.exe`** from [Releases](../../releases) and run it. Windows SmartScreen may warn because the installer isn't code-signed yet. Click **More info → Run anyway**, then approve the admin prompt.
 2. The installer handles the rest:
    - If Messenger 2009 isn't installed, it downloads the official [Escargot Messenger 2009](https://www.escargot.chat/download/msn/lang/en/) package, checks its SHA-256 against a pinned hash, and installs it. MSNZap itself never redistributes Microsoft or Escargot files.
+   - On Windows 11 24H2 and later, it verifies the two compatibility DLLs beside `wlcomm.exe`. If either is missing, it downloads the [official Escargot compatibility package](https://static.nina.chat/distro/EscargotWin24H2.zip) and installs only the missing, hash-verified DLLs. It never launches the patcher or replaces Windows system DLLs.
    - It points Messenger at `127.0.0.1`, backing up the two Switcher INIs first, and adds Start menu and Desktop shortcuts.
 3. Open **MSNZap** from the Start menu. On first run, Windows asks you to trust a certificate for `localhost` / `127.0.0.1`, for your user only. Click **Yes**.
 4. A private page opens in your browser. On your phone: **WhatsApp → Linked devices → Link a device**, then scan the QR code. If the code expires before you scan it, restart MSNZap to get a new one.
@@ -108,7 +109,7 @@ Keep the black `whatsmsn.exe` window open while you use Messenger; that's the br
 If PowerShell refuses to run the scripts, your execution policy is blocking them. On a managed PC, ask your administrator; don't weaken a policy you don't own.
 </details>
 
-**Windows 11 24H2, ESENT `-1038` error:** if sign-in reaches the address book but `wlcomm` reports error `-1038`, apply Escargot's Windows 11 compatibility patch from [their download page](https://www.escargot.chat/download/msn/lang/en/). Their patcher also rewrites routing to the public Escargot servers, so afterwards reinstall MSNZap, or run `Configure-WLM.ps1 -Action Install -DedicatedInstallation` again. Don't delete the contact database to work around this error.
+**Windows 11 24H2 and later:** use `MSNZap-Setup.exe`, including to repair a previous installation. The installer applies the Contacts fix before configuring routing; `Configure-WLM.ps1` by itself only handles routing. If setup reports an unexpected DLL in `Windows Live\Contacts`, it has left it alone; check the installer details before retrying. Don't delete the contacts database. This fix targets the “contact list is not available” error, not every sign-in error.
 
 See the [usage guide](docs/USAGE.md) for details on groups, photos, read receipts, history import/recovery and display pictures.
 
@@ -125,6 +126,8 @@ See the [usage guide](docs/USAGE.md) for details on groups, photos, read receipt
 1. Uninstall **MSNZap** from Windows **Settings → Apps**. This restores the original INIs and offers to remove the local certificate. (Manual install: run `./Start-WhatsMSN.ps1 -RemoveTrust` in normal PowerShell, then `./Configure-WLM.ps1 -Action Restore` in admin PowerShell.)
 2. On your phone, remove the device under **Linked devices**.
 3. Optionally, delete `%LOCALAPPDATA%\WhatsMSN`. This discards the link, saved conversations and undelivered messages. Messenger's own history (and any `.whatsmsn-original` backups) live in the folder shown in its **Tools → Options → Messages** settings.
+
+Messenger and its verified Contacts compatibility DLLs stay installed. Uninstalling MSNZap does not remove other clients' prerequisites.
 
 The local certificate is valid for one year. To renew it, remove its trust, delete the old PEM certificate and key, then run the first-time trust step again.
 

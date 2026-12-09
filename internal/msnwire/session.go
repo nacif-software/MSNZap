@@ -211,8 +211,12 @@ func (n *session) run() {
 			// A read finishing during it belongs to the next client turn.
 			book := n.hub.AddressBookReadRevision()
 			replay := n.ready && book != lastBook
+			wasReady := n.ready
 			if !n.command(f) {
 				return
+			}
+			if !wasReady && n.ready && n.signedIn != nil {
+				wg.Go(func() { n.signedIn(n.ctx) })
 			}
 			lastBook = book
 			if replay {

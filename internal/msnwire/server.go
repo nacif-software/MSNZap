@@ -122,6 +122,7 @@ func (f frame) trid() string {
 type server struct {
 	hub       *bridge.Hub
 	cfg       bridge.Config
+	signedIn  func(context.Context)
 	mu        sync.Mutex
 	owner     *session
 	fileSlots chan struct{} // bounded across all authenticated switchboards
@@ -130,11 +131,11 @@ type server struct {
 
 // Serve closes ln and its connections on cancellation and waits for their
 // handlers to return. NS and SB are distinguished by their first command.
-func Serve(ctx context.Context, ln net.Listener, h *bridge.Hub, c bridge.Config) error {
+func Serve(ctx context.Context, ln net.Listener, h *bridge.Hub, c bridge.Config, signedIn func(context.Context)) error {
 	if c.Ticket == "" || c.Email == "" {
 		return errors.New("MSNP credentials not configured")
 	}
-	s := server{hub: h, cfg: c, fileSlots: make(chan struct{}, 4), slpSlots: make(chan struct{}, 8)}
+	s := server{hub: h, cfg: c, signedIn: signedIn, fileSlots: make(chan struct{}, 4), slpSlots: make(chan struct{}, 8)}
 	ctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
 	stop := context.AfterFunc(ctx, func() { ln.Close() })

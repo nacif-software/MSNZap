@@ -146,7 +146,15 @@ func envelope(w http.ResponseWriter, ns string, status int, header, body string)
 }
 func fault(w http.ResponseWriter, ns, code, msg string) {
 	if ns == soap12 {
-		envelope(w, ns, 500, "", `<S:Fault><S:Code><S:Value>S:Sender</S:Value><S:Subcode><S:Value>psf:FailedAuthentication</S:Value></S:Subcode></S:Code><S:Reason><S:Text xml:lang="en">`+msg+`</S:Text></S:Reason><S:Detail><psf:error><psf:value>0x80048821</psf:value></psf:error></S:Detail></S:Fault>`)
+		// RST2 delivers a processed request's failure in the SOAP envelope.
+		// An HTTP transport failure instead surfaces as a generic server error.
+		// https://gitlab.com/escargot-chat/server/-/blob/master/front/msn/tmpl/RST/RST2.authfailed.xml
+		status, header := "0x80048820", ""
+		if code == "wst:FailedAuthentication" {
+			status = "0x80048821"
+			header = `<psf:pp><psf:serverVersion>1</psf:serverVersion><psf:authstate>0x80048800</psf:authstate><psf:reqstatus>` + status + `</psf:reqstatus><psf:cookies/><psf:response/></psf:pp>`
+		}
+		envelope(w, ns, http.StatusOK, header, `<S:Fault><S:Code><S:Value>S:Sender</S:Value><S:Subcode><S:Value>`+code+`</S:Value></S:Subcode></S:Code><S:Reason><S:Text xml:lang="en">`+msg+`</S:Text></S:Reason><S:Detail><psf:error><psf:value>`+status+`</psf:value></psf:error></S:Detail></S:Fault>`)
 		return
 	}
 	envelope(w, ns, 500, "", `<S:Fault><faultcode>`+code+`</faultcode><faultstring>`+msg+`</faultstring></S:Fault>`)

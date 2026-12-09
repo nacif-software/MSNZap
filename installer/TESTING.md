@@ -1,6 +1,6 @@
 # Testing the MSNZap installer
 
-`dist/MSNZap-Setup.exe` is cross-built on macOS (`installer/build.sh`) and has **never been run on Windows**. These checklists cover the first real runs.
+`dist/MSNZap-Setup.exe` is built with `installer/build.sh`. These checklists cover installation, repair and removal.
 
 Use a **dedicated Windows 10/11 x64 VM or PC**. A Windows 11 **ARM64** VM (for example on an Apple Silicon Mac) is untested: setup should pass its x64 check, and the x64 bridge and the 32-bit Messenger run under emulation there. Report results from it separately. Routing applies to everyone who uses that Messenger installation. Take a VM snapshot before each scenario.
 
@@ -13,8 +13,8 @@ Use a **dedicated Windows 10/11 x64 VM or PC**. A Windows 11 **ARM64** VM (for e
      - If that fails, it offers to run the same installer on screen.
      - If that also fails, it opens Escargot's page in your browser and shows a **Retry/Cancel** box.
    - **Installed but a different build or language:** it stops with an explanation.
-4. **Windows 11 24H2 or later only (build 26100+), first install only:** it offers to open Escargot's page for the `EscargotWin24H2` compatibility patcher, then waits for you to click OK.
-5. It runs `Configure-WLM.ps1 -Action Install -DedicatedInstallation`, which backs up the two `*-escargot.ini` files and routes them to `127.0.0.1`. If this fails, setup stops and **nothing is left in Program Files**.
+4. **Build 26100+ (Windows 11 24H2 and later), including repair:** it verifies the two app-local Contacts compatibility DLLs and installs any missing ones from the pinned official download. It never launches the upstream GUI or opens a compatibility-patcher page.
+5. It runs `Configure-WLM.ps1 -Action Install -DedicatedInstallation`, which backs up the two `*-escargot.ini` files and routes them to `127.0.0.1`. If this fails, setup stops; Messenger and its prerequisites stay installed.
 6. It copies the files to `C:\Program Files\MSNZap` and creates the uninstaller and the Programs and Features entry. It also creates the **Start menu** shortcut and the optional **Desktop** shortcut, both for all users.
 7. On the Finish page, **"Abrir o MSNZap agora"** starts the shortcut through `explorer.exe`, so it runs as you and **not elevated**.
 
@@ -46,7 +46,7 @@ To open a log folder, paste `%TEMP%` or `%LOCALAPPDATA%\WhatsMSN` into the Explo
    - `SHA-256 4606CDE0…`, then `Verified. Running the Escargot Messenger installer…`. No Escargot window should appear (silent mode). Wait for `Escargot installer exit code: 0`.
    - Detection again, ending with `Supported Escargot WLM 2009 found`.
    - If the Escargot installer opened Messenger, you get a "close it?" prompt. Answer **Yes**.
-   - **Windows 11 24H2+:** the patcher prompt appears; see [Scenario C](#scenario-c-windows-11-24h2-and-esent--1038).
+   - **Windows 11 24H2+:** the compatibility step completes before routing; see [Scenario C](#scenario-c-windows-11-24h2-and-esent--1038).
    - `Configure-WLM.ps1 … route supported requests to 127.0.0.1.`, then the files are copied.
 5. Things to report if they happen:
    - The silent install shows windows or hangs.
@@ -71,10 +71,10 @@ To open a log folder, paste `%TEMP%` or `%LOCALAPPDATA%\WhatsMSN` into the Explo
 2. Open and exit Messenger once, so its tray icon is running when you start setup.
 3. Run `MSNZap-Setup.exe`. Expect:
    - the "O Messenger e/ou o MSNZap estão abertos… Fechar agora?" prompt; answer Yes;
-   - **no download**: detection ends with `Supported Escargot WLM 2009 found`;
+   - **no Messenger download**: detection ends with `Supported Escargot WLM 2009 found`;
    - routing, copy and Finish, as in Scenario A step 6.
 4. **Unsupported Messenger** (optional): on another snapshot, install a different build, such as the *unpatched* `wlm-14.0.8117.0416-en.exe`. Setup must stop with "não é a versão suportada" and leave Program Files untouched.
-5. **Re-run / repair:** run the same `MSNZap-Setup.exe` again over an existing install. It should complete without the 24H2 prompt and without changing the INIs again (Configure is idempotent).
+5. **Re-run / repair:** run the same `MSNZap-Setup.exe` again over an existing install. Already verified compatibility DLLs and local routing INIs should be left untouched. A missing compatibility DLL on build 26100+ must be installed even on repair.
 
 ## Uninstall (both scenarios)
 
@@ -96,15 +96,16 @@ To open a log folder, paste `%TEMP%` or `%LOCALAPPDATA%\WhatsMSN` into the Explo
 
 ## Scenario C: Windows 11 24H2 and ESENT -1038
 
-Symptom: Messenger signs in, but says the contact list is unavailable, or `wlcomm` reports error `-1038`. Escargot's fix is `EscargotWin24H2.zip`, which contains `EscargotWin11Patcher.exe`. It is a GUI .NET app that patches `esent.dll` for the Contacts folder and also rewrites the Switcher INIs to Escargot's servers. Because it rewrites routing, it must run **before** routing.
+This is the Contacts/address-book compatibility issue, not a diagnosis for earlier sign-in failures. Use a disposable VM with the supported English WLM installed. Do not remove the contacts database.
 
-- **During setup (recommended):** on build 26100+, setup asks whether to open Escargot's page. Answer **Yes**. Download the 24H2 patcher, extract it, run `EscargotWin11Patcher.exe` and apply it to Messenger. Close Messenger if it opens, then click **OK** in setup.
-- **If you ran the patcher after MSNZap was installed,** routing is gone. Both repair and uninstall refuse to overwrite the changed INIs and report "Conflicting backup" or "INI changed". To recover:
-  1. Exit Messenger and the bridge.
-  2. Delete the two `*-escargot.ini.whatsmsn-original` files in `C:\Program Files (x86)\Windows Live\Messenger\` and `...\Contacts\`. They only hold Escargot's default `type=msn` content, and the patcher has just rewritten the INIs anyway.
-  3. Run `MSNZap-Setup.exe` again. It backs up the current INIs and routes them again.
+1. Start setup on build 26100+. In the details, `Compat24H2` must finish before `Configure`. Expect no patcher window, browser, or public-server INIs. Check SHA-256 for the following files under `C:\Program Files (x86)\Windows Live\Contacts`:
+   - `esent.dll` — `6A4D96AC83989D47D80332E41E627F2607A3B2167E1A5D8E21361136C4424633`
+   - `esentprf.dll` — `FBDD3BB4BF8F6854AA4E7E6AD4F86EA3E62363C86D87D2DE884DC343A58C7D07`
+2. With both verified files present, disconnect networking and repeat setup. Expect `already verified; no download needed`. File timestamps and existing `.whatsmsn-original` backups must remain unchanged.
+3. On a snapshot with just one matching DLL, retry online. Only the missing file should be installed. With an unexpected DLL instead, setup must stop before routing, not overwrite it. With neither DLL present and a blocked download, setup must also stop before routing.
+4. On build 26099 or earlier there must be no compatibility download or DLL writes. On either build, uninstall restores routing; the fix stays with Messenger.
 
-If the patcher also changes `msnmsgr.exe`, `wlcomm.exe` or `escargot.dll`, the hash check refuses the installation ("não é a versão suportada"). Report that, with the PowerShell log, because the pins would then need updating.
+**Provenance:** [Escargot's English download page](https://www.escargot.chat/download/msn/lang/en/) links [EscargotWin24H2.zip](https://static.nina.chat/distro/EscargotWin24H2.zip). Its SHA-1 matches the [January 2025 Wayback capture](https://web.archive.org/web/20250115013914/https://static.nina.chat/distro/EscargotWin24H2.zip). Setup pins SHA-256 for the ZIP, `EscargotWin11Patcher.exe`, and each embedded x86 DLL (exact byte ranges in `Installer-Helper.ps1`). This is an app-local installation of the upstream payload, not a Microsoft-supported OS servicing operation. Neither a documented unattended switch nor a source or redistribution license was found on the download page or in the ZIP. The DLL version resources identify Microsoft, all rights reserved; hashes establish byte identity, not publisher signatures. Do not include these third-party files in a release.
 
 ## Known limitations to keep in mind while testing
 

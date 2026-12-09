@@ -216,7 +216,12 @@ func (s *server) profile(ctx context.Context, w http.ResponseWriter, op *node) {
 	stamp := time.Now().UTC().Format(time.RFC3339)
 	photo, u := "", ""
 	attrs := op.child("profileAttributes", "ExpressionProfileAttributes")
-	if attrs == nil || attrs.value("Photo") == "true" || attrs.value("StaticUserTilePublicURL") == "true" {
+	// Storage declares both selectors as xsd:boolean: "1" and "true" are equivalent.
+	selected := func(name string) bool {
+		v := strings.Trim(attrs.value(name), " \t\r\n")
+		return v == "true" || v == "1"
+	}
+	if attrs == nil || selected("Photo") || selected("StaticUserTilePublicURL") {
 		var img []byte
 		if own {
 			img = s.optionalOwnerPhoto(ctx)
@@ -239,6 +244,6 @@ func (s *server) profile(ctx context.Context, w http.ResponseWriter, op *node) {
 			photo = fmt.Sprintf(`<Photo><ResourceID>%s</ResourceID><Name>UserTile</Name><ItemType>Photo</ItemType><DateModified>%s</DateModified><DocumentStreams><DocumentStream xsi:type="PhotoStream"><DocumentStreamName>UserTileStatic</DocumentStreamName><MimeType>image/png</MimeType><DataSize>%d</DataSize><PreAuthURL>%s</PreAuthURL><DocumentStreamType>UserTileStatic</DocumentStreamType><SHA1Hash>%s</SHA1Hash><SizeX>96</SizeX><SizeY>96</SizeY></DocumentStream></DocumentStreams></Photo>`, guid("photo:"+c.Email), stamp, len(img), u, base64.StdEncoding.EncodeToString(digest[:]))
 		}
 	}
-	body := fmt.Sprintf(`<GetProfileResponse xmlns="%s"><GetProfileResult><ResourceID>%s</ResourceID><DateModified>%s</DateModified><ExpressionProfile><ResourceID>%s</ResourceID><DateModified>%s</DateModified><Version>1</Version><Flags>0</Flags>%s<PersonalStatus/><DisplayName>%s</DisplayName><StaticUserTilePublicURL>%s</StaticUserTilePublicURL></ExpressionProfile></GetProfileResult></GetProfileResponse>`, op.name.Space, guid(c.Email), stamp, guid("exp:"+c.Email), stamp, photo, esc(c.Name), u)
+	body := fmt.Sprintf(`<GetProfileResponse xmlns="%s"><GetProfileResult><ResourceID>%s</ResourceID><DateModified>%s</DateModified><ExpressionProfile><ResourceID>%s</ResourceID><DateModified>%s</DateModified><Version>1</Version><Flags>0</Flags>%s<PersonalStatus/><PersonalStatusLastModified>%s</PersonalStatusLastModified><DisplayName>%s</DisplayName><DisplayNameLastModified>%s</DisplayNameLastModified><StaticUserTilePublicURL>%s</StaticUserTilePublicURL></ExpressionProfile></GetProfileResult></GetProfileResponse>`, op.name.Space, guid(c.Email), stamp, guid("exp:"+c.Email), stamp, photo, stamp, esc(c.Name), stamp, u)
 	envelope(w, soap11, 200, "", body)
 }
