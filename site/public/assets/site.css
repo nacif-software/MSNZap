@@ -209,7 +209,8 @@ section{position:relative}
 @media (max-width:720px){.foot .wrap{grid-template-columns:1fr}}
 
 /* Messenger-style toast */
-.toast{position:fixed;right:18px;bottom:18px;z-index:60;width:300px;border-radius:9px;padding:0 6px 6px;background:linear-gradient(165deg,rgba(214,236,255,.95),rgba(135,190,240,.85) 40%,rgba(185,222,252,.92));box-shadow:0 14px 34px rgba(0,40,90,.4),inset 0 0 0 1px rgba(255,255,255,.85);transform:translateY(calc(100% + 30px));transition:transform .7s var(--ease-out)}
+.toasts{position:fixed;right:18px;bottom:18px;z-index:60;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+.toast{position:relative;width:300px;border-radius:9px;padding:0 6px 6px;background:linear-gradient(165deg,rgba(214,236,255,.95),rgba(135,190,240,.85) 40%,rgba(185,222,252,.92));box-shadow:0 14px 34px rgba(0,40,90,.4),inset 0 0 0 1px rgba(255,255,255,.85);transform:translateY(calc(100% + 30px));transition:transform .7s var(--ease-out)}
 .toast.show{transform:none}
 .toast-title{display:flex;align-items:center;gap:6px;height:26px;padding-left:4px;font-size:12px;color:var(--ink)}
 .toast-title img{width:14px;height:14px}
@@ -218,8 +219,9 @@ section{position:relative}
 .toast-body{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;padding:14px;border-radius:3px;background:linear-gradient(#fff,#eef7ff);box-shadow:0 0 0 1px rgba(0,40,90,.3)}
 .toast-body .avatar{width:48px;height:48px;border-radius:7px;padding:3px;background:linear-gradient(#b9f08e,#58c22c);box-shadow:0 1px 3px rgba(0,60,0,.35)}
 .toast-body .avatar span{display:grid;place-items:center;width:100%;height:100%;border-radius:5px;background:linear-gradient(135deg,#ffd6e6,#ff8fb8);color:#fff;font-weight:700;font-size:20px;text-shadow:0 1px 2px rgba(150,0,60,.4)}
+.toast-body .avatar.blue span{background:linear-gradient(135deg,#bfe6ff,#4aa6ea);text-shadow:0 1px 2px rgba(0,50,120,.4)}
 .toast-body p{margin:0;font-size:14px;line-height:1.35;color:var(--ink)}
 .toast-body p b{display:block;color:var(--msn)}
 @media (prefers-reduced-motion:reduce){.toast{transition:none}}
-@media (max-width:520px){.toast{left:12px;right:12px;width:auto;bottom:12px}}
+@media (max-width:520px){.toasts{left:12px;right:12px;bottom:12px;align-items:stretch}.toast{width:auto}}
 .aero.bare{padding:8px}
