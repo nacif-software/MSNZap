@@ -1,0 +1,32 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="robots" content="noindex">
+<link rel="stylesheet" href="/assets/site.css">
+<style>
+  body{margin:0;width:1200px;height:630px;overflow:hidden}
+  .hero{margin:0;height:630px;padding:0}
+  .og{position:relative;z-index:2;display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center;height:560px;padding:0 64px}
+  .og .lock{display:flex;align-items:center;gap:18px;margin-bottom:26px}
+  .og .lock img{width:96px;height:96px;filter:drop-shadow(0 4px 8px rgba(0,50,110,.35))}
+  .og .lock .wordmark{font-size:64px;color:#fff;text-shadow:0 2px 8px rgba(0,40,100,.45)}
+  .og .lock .wordmark b{color:#c8ffd6}
+  .og h1{font-size:56px}
+  .og .aero{transform:perspective(1600px) rotateY(-8deg)}
+</style></head>
+<body>
+<div class="hero">
+  <div class="hill hill-1" style="bottom:-330px"></div><div class="hill hill-2" style="bottom:-350px"></div>
+  <div class="bubble" style="width:90px;height:90px;left:47%;bottom:60px"></div>
+  <div class="bubble" style="width:34px;height:34px;left:52%;bottom:170px"></div>
+  <div class="og">
+    <div>
+      <div class="lock"><img src="/assets/img/logo-mark.svg" alt=""><span class="wordmark">msn<b>zap</b></span></div>
+      <h1 id="h"></h1>
+    </div>
+    <div class="aero bare"><div class="aero-body"><img src="/assets/img/contact-list.png" alt=""></div></div>
+  </div>
+</div>
+<script>
+  var pt = location.hash === "#pt-br";
+  document.getElementById("h").innerHTML = pt ? "Seu WhatsApp. <strong>No MSN de verdade.</strong>" : "Your WhatsApp. <strong>In the real MSN.</strong>";
+</script>
+</body></html>

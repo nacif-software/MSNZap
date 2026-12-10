@@ -1,0 +1,14 @@
+{
+  "name": "msnzap-site",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test src/*.test.js"
+  },
+  "devDependencies": {
+    "wrangler": "^4.173.0"
+  },
+  "type": "module"
+}
