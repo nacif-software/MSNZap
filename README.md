@@ -11,7 +11,7 @@
 
 <p align="center"><sub>Contact names and messages are blurred for privacy.</sub></p>
 
-<p align="center"><a href="https://msnzap.com"><b>msnzap.com</b></a> · <a href="https://github.com/Ricardonacif/MSNZap/releases/latest/download/MSNZap-Setup.exe"><b>Download for Windows</b></a></p>
+<p align="center"><a href="https://msnzap.com"><b>msnzap.com</b></a> · <a href="https://github.com/nacif-software/MSNZap/releases/latest/download/MSNZap-Setup.exe"><b>Download for Windows</b></a></p>
 
 ---
 
