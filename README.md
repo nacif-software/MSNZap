@@ -11,6 +11,8 @@
 
 <p align="center"><sub>Contact names and messages are blurred for privacy.</sub></p>
 
+<p align="center"><a href="https://msnzap.com"><b>msnzap.com</b></a> · <a href="https://github.com/Ricardonacif/MSNZap/releases/latest/download/MSNZap-Setup.exe"><b>Download for Windows</b></a></p>
+
 ---
 
 MSNZap is a small Go program that runs on your PC. It pretends to be the old Messenger servers for the original **Windows Live Messenger 2009** client, and connects to WhatsApp as a **linked device**, the same way WhatsApp Web does. Your WhatsApp chats and groups appear in your MSN contact list, and you can reply from the classic chat window.
