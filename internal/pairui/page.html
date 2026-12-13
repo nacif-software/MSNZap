@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="8">
+<title>MSNZap · Link Messenger</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; font: 16px/1.5 "Segoe UI", system-ui, sans-serif; color: #0b2a4a; background: #eaf7ff }
+.wrap { width: min(1020px, 100% - 48px); margin: auto }
+header { position: relative; z-index: 1; background: linear-gradient(#ffffffed, #ffffffad); box-shadow: inset 0 -1px #fff, 0 2px 14px #003c7824 }
+header .wrap, .brand { display: flex; align-items: center; gap: 10px }
+header .wrap { min-height: 64px; justify-content: space-between }
+.brand { font: 900 30px/1 "Segoe UI Black", system-ui, sans-serif; letter-spacing: -.04em; color: #015ea9 }
+.brand b { color: #0b9446 }
+.brand svg { width: 44px; height: 44px; filter: drop-shadow(0 3px 4px #00326e47) }
+a { color: #0b2a4a; text-decoration: none; font-weight: 600; font-size: 15px; text-align: right }
+a:hover { text-decoration: underline }
+main { position: relative; overflow: hidden; margin-top: -64px; min-height: calc(100vh - 68px); display: grid; padding: 110px 0 136px;
+  background: radial-gradient(circle at 10% 6%, #ffffff5c, transparent 20rem), linear-gradient(#1270cc, #2384d8 45%, #a9dcfc 78%, #e4f6ff) }
+main::before, main::after, .bubble { content: ""; position: absolute; border-radius: 50%; pointer-events: none }
+main::before { inset: auto 28% -300px -12%; height: 414px; background: radial-gradient(ellipse at 45% 18%, #b4ef58, #62bd22 42%, #2f7d0d 78%); box-shadow: inset 0 14px 30px #ffffff59 }
+main::after { inset: auto -18% -330px 38%; height: 414px; background: radial-gradient(ellipse at 40% 14%, #cbf77a, #6cc425 48%, #367f10); box-shadow: inset 0 14px 30px #ffffff66 }
+.bubble { aspect-ratio: 1; background: radial-gradient(circle at 32% 28%, white, #ffffffe6 7%, #bee8ff33 36%, #78c8ff1f 70%, #fff9); box-shadow: inset 0 0 0 1px #fff9, inset -6px -8px 16px #78dcff40 }
+.grid { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(336px, 40%); gap: 24px 6%; align-items: center }
+.intro { color: white; text-shadow: 0 2px 10px #00327888 }
+h1 { margin: 0 0 16px; font-size: clamp(40px, 5vw, 62px); line-height: 1.06; font-weight: 300; letter-spacing: -.025em }
+h1 strong { display: block }
+p, dl, dd { margin: 0 }
+.intro p { font-size: 19px; max-width: 26em; text-shadow: 0 1px 3px #003468 }
+.window { justify-self: center; max-width: 100%; padding: 0 8px 8px; border-radius: 9px; background: linear-gradient(165deg, #d6ecffed, #87bef0bb 40%, #b9defcc7); box-shadow: 0 22px 48px #00285a55, 0 2px 6px #00285a33, inset 0 0 0 1px #ffffffd9 }
+.caption { display: flex; align-items: center; gap: 7px; padding: 7px 4px; font-size: 14px; text-shadow: 0 0 5px white }
+.caption::before { content: ""; flex: none; width: 13px; height: 13px; border-radius: 50%; background: radial-gradient(circle at 35% 25%, white, #50d3ff 30%, #0070bf 75%); border: 1px solid #015ea9 }
+.qr { grid-area: 1 / 2 / 3; width: 336px }
+.scan { background: white; text-align: center; padding-bottom: 14px; font-size: 14px; color: #38597a; box-shadow: 0 0 0 1px #00285a73 }
+.scan img { display: block; width: 100%; height: auto; image-rendering: pixelated }
+.credentials { padding: 20px 24px; border-radius: 14px; border: 1px solid white; background: linear-gradient(#fffffff5, #ecf8ffe6); box-shadow: 0 6px 22px #003c7826 }
+h2 { font-size: 21px; margin: 0 0 12px; color: #015ea9 }
+dt { color: #38597a; font-size: 14px }
+dd { margin-bottom: 10px }
+code { user-select: all; overflow-wrap: anywhere; font: 600 17px/1.4 Consolas, monospace }
+.credentials p, footer { color: #38597a; font-size: 14px }
+footer { text-align: center; padding: 22px 0 }
+@media (max-width: 760px) {
+  .wrap { width: min(500px, 100% - 32px) }
+  .grid { grid-template-columns: minmax(0, 1fr) }
+  .qr { grid-area: auto }
+  main { padding: 96px 0 130px }
+  .bubble { display: none }
+  .intro p { font-size: 17px }
+  .brand { font-size: 24px; gap: 5px }
+  header a { font-size: 13px; max-width: 11em }
+  .credentials { padding: 16px }
+}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="brand">{{template "logo-mark.svg"}}<span aria-hidden="true">msn<b>zap</b></span></div>
+  {{if .HasHistory}}<a href="history">Browse conversation history</a>{{end}}
+</div></header>
+<main>
+  <div class="bubble" style="width:140px;left:-50px;bottom:42px"></div>
+  <div class="bubble" style="width:88px;left:54%;bottom:108px"></div>
+  <div class="bubble" style="width:38px;left:57%;bottom:210px"></div>
+  <div class="bubble" style="width:54px;right:3%;top:18%"></div>
+  <div class="wrap grid">
+    <section class="intro">
+      {{if .HasQR}}
+      <h1>Link your phone <strong>to Messenger.</strong></h1>
+      <p>On your phone, open WhatsApp, go to <b>Linked devices → Link a device</b> and scan the QR code.</p>
+      {{else}}
+      <h1>Your WhatsApp. <strong>On Messenger.</strong></h1>
+      <p role="status"><b>{{.Status}}</b></p>
+      {{end}}
+    </section>
+    {{if .HasQR}}
+    <section class="window qr">
+      <div class="caption" role="status">{{.Status}}</div>
+      <div class="scan">
+        <img width="320" height="320" src="qr.png" alt="WhatsApp device linking QR code">
+        <p>Keep this code and page URL private.</p>
+      </div>
+    </section>
+    {{end}}
+    <section class="credentials">
+      <h2>Sign in to Messenger 2009</h2>
+      <dl>
+        <dt>Messenger ID</dt><dd><code>{{.Email}}</code></dd>
+        <dt>Local password</dt><dd><code>{{.Password}}</code></dd>
+      </dl>
+      <p>Use these local credentials only. Do not use your Microsoft or WhatsApp password.</p>
+    </section>
+  </div>
+</main>
+<footer class="wrap">Keep MSNZap running while using Messenger. “Online” means you messaged the contact in the last {{.ActivityDays}} days.</footer>
+</body>
+</html>
