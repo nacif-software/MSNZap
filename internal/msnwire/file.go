@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"fmt"
 	"log"
-	"net/http"
 	"net/textproto"
 	"slices"
 	"strconv"
@@ -30,9 +29,9 @@ const (
 )
 
 // Call only with fixed protocol-stage literals; never pass a field or error.
-func traceImage(stage string) {
+func traceFile(stage string) {
 	if traceEnabled {
-		log.Print("MSNP chat image: ", stage)
+		log.Print("MSNP chat media: ", stage)
 	}
 }
 
@@ -52,7 +51,9 @@ func channelClosed(ch <-chan struct{}) bool {
 	}
 }
 
-func imageNameType(name string) string {
+// The native context has no MIME field. Only accept known extensions and
+// require the completed payload to match before relaying in either direction.
+func fileMIME(name string) string {
 	if name == "" || !utf8.ValidString(name) || strings.ContainsAny(name, `\/:*?"<>|`) || strings.IndexFunc(name, unicode.IsControl) != -1 {
 		return ""
 	}
@@ -65,6 +66,20 @@ func imageNameType(name string) string {
 		return "image/jpeg"
 	case "png":
 		return "image/png"
+	case "ogg", "opus":
+		return "audio/ogg"
+	case "mp3":
+		return "audio/mpeg"
+	case "m4a":
+		return "audio/mp4"
+	case "aac":
+		return "audio/aac"
+	case "amr":
+		return "audio/amr"
+	case "mp4":
+		return "video/mp4"
+	case "3gp", "3gpp":
+		return "video/3gpp"
 	}
 	return ""
 }
@@ -83,7 +98,7 @@ func decodeFileContext(s string) (name string, size int64, ok bool) {
 		return "", 0, false
 	}
 	n := le.Uint64(raw[8:])
-	if n == 0 || n > bridge.MaxChatImageBytes || le.Uint32(raw[16:]) > 1 {
+	if n == 0 || le.Uint32(raw[16:]) > 1 {
 		return "", 0, false
 	}
 	var u [260]uint16
@@ -95,21 +110,21 @@ func decodeFileContext(s string) (name string, size int64, ok bool) {
 		}
 	}
 	name = string(utf16.Decode(u[:l]))
-	if l == len(u) || strings.ContainsRune(name, utf8.RuneError) || imageNameType(name) == "" {
+	if l == len(u) || strings.ContainsRune(name, utf8.RuneError) || n > uint64(bridge.MediaLimit(fileMIME(name))) {
 		return "", 0, false
 	}
 	return name, int64(n), true
 }
 
 func encodeFileContext(o bridge.ImageOffer) string {
-	if o.Size < 1 || o.Size > bridge.MaxChatImageBytes || imageNameType(o.Name) == "" {
+	if o.Size < 1 || o.Size > bridge.MediaLimit(fileMIME(o.Name)) {
 		return ""
 	}
 	u := utf16.Encode([]rune(o.Name))
 	if len(u) >= 260 {
 		return ""
 	}
-	var raw [574]byte // v2, no thumbnail: the offer discloses no photo bytes
+	var raw [574]byte // v2, no thumbnail: the offer discloses no media bytes
 	le.PutUint32(raw[:], uint32(len(raw)))
 	le.PutUint32(raw[4:], 2)
 	le.PutUint64(raw[8:], uint64(o.Size))
@@ -195,9 +210,9 @@ func (b *board) abortFile() error {
 	f := b.file
 	defer b.dropFile()
 	if f.offer.Key == "" {
-		traceImage("WLM upload aborted")
+		traceFile("WLM upload aborted")
 	} else {
-		traceImage("WLM download aborted")
+		traceFile("WLM download aborted")
 	}
 	// A transport error, not the receipt for a successful file transfer.
 	if err := b.sendPacket(packet{session: f.sid, id: b.nextID(), flags: 0x80, ackID: f.last.id}); err != nil {
@@ -219,7 +234,7 @@ func (b *board) offerFile(o bridge.ImageOffer) error {
 	body := fmt.Sprintf("EUF-GUID: %s\r\nSessionID: %d\r\nAppID: 2\r\nRequestFlags: 16\r\nContext: %s\r\n\r\n\x00", fileGUID, sid, meta)
 	err := b.sendSLP("INVITE MSNMSGR:"+b.ns.cfg.Email+" MSNSLP/1.0", slpVia(), f.call, 0, inviteType, body, slpInfo)
 	if err == nil {
-		traceImage("WA to WLM invitation sent")
+		traceFile("WA to WLM invitation sent")
 	}
 	return err
 }
@@ -245,25 +260,25 @@ func (b *board) fileSLP(line string, h textproto.MIMEHeader, fields map[string]s
 		return b.sendSLP("MSNSLP/1.0 "+status, h.Get("Via"), call, seq+1, typ, body, flags)
 	}
 	if isFile {
-		traceImage("WLM to WA invitation received")
+		traceFile("WLM to WA invitation received")
 		if err != nil || sid == 0 {
 			return true, errFrame
 		}
 		name, size, valid := decodeFileContext(fields["context"])
 		if !valid {
-			traceImage("invalid file context")
+			traceFile("invalid file context")
 		}
 		canReceive := valid && seq == 0 && fields["appid"] == "2" && strings.EqualFold(fields["euf-guid"], fileGUID)
 		if matched && canReceive && f.phase == fileReceiving && sid == f.sid && size == f.offer.Size && name == f.offer.Name {
 			return true, answer("200 OK", typ, sessionBody) // retransmission, not a new upload
 		}
 		if f != nil || !canReceive || sid == b.transfer.awaiting.session || strings.EqualFold(call, b.transfer.call) || slices.Contains(b.retired[:], call) || !b.writablePeer() || !b.fileSlot() {
-			traceImage("WLM upload declined")
+			traceFile("WLM upload declined")
 			return true, answer("603 Decline", typ, sessionBody)
 		}
 		f = b.beginFile(fileReceiving, sid, flags, call, bridge.ImageOffer{Name: name, Size: size})
 		f.slot = true
-		traceImage("WLM upload accepted")
+		traceFile("WLM upload accepted")
 		return true, answer("200 OK", typ, sessionBody)
 	}
 	if typ == closeBody && strings.EqualFold(line, "BYE MSNMSGR:"+b.peer.Email+" MSNSLP/1.0") {
@@ -289,7 +304,7 @@ func (b *board) fileSLP(line string, h textproto.MIMEHeader, fields map[string]s
 	}
 	switch line {
 	case "MSNSLP/1.0 603 Decline":
-		traceImage("WLM download declined")
+		traceFile("WLM download declined")
 		err := b.ns.hub.FinishImage(b.peer.ID, f.offer.Key)
 		b.dropFile()
 		return true, err
@@ -298,7 +313,7 @@ func (b *board) fileSLP(line string, h textproto.MIMEHeader, fields map[string]s
 			return true, b.abortFile()
 		}
 		f.slot = true
-		traceImage("WLM download accepted")
+		traceFile("WLM download accepted")
 		b.mediaJob(fileFetching)
 		return true, nil
 	default:
@@ -324,7 +339,7 @@ func (b *board) filePacket(p packet) error {
 		if f.phase != fileWaitACK || len(p.data) != 0 || (p.app != 0 && p.app != 2) || p.offset != 0 || p.ackID != f.last.id || p.ackUID != f.last.ackID || p.ackSize != f.last.total {
 			return nil
 		}
-		traceImage("WLM download acknowledged")
+		traceFile("WLM download acknowledged")
 		err := b.ns.hub.FinishImage(b.peer.ID, f.offer.Key)
 		b.dropFile()
 		return err
@@ -345,10 +360,10 @@ func (b *board) filePacket(p packet) error {
 	p.data = nil
 	f.last = p
 	if uint64(len(f.data)) == p.total {
-		if http.DetectContentType(f.data) != imageNameType(f.offer.Name) {
+		if bridge.MediaMIME(f.data) != fileMIME(f.offer.Name) {
 			return b.abortFile()
 		}
-		// The hub validates the complete image and authorizes the exact
+		// The hub validates the media and authorizes the exact
 		// recipient. Do not ACK the last data until the WA send succeeds.
 		b.mediaJob(fileUploading)
 	}
@@ -385,10 +400,10 @@ func (b *board) fileResult(r fileResult) error {
 		if err := b.ack(f.last); err != nil {
 			return err
 		}
-		traceImage("WLM upload acknowledged")
+		traceFile("WLM upload acknowledged")
 		return b.bye(f)
 	}
-	if int64(len(r.data)) != f.offer.Size || http.DetectContentType(r.data) != imageNameType(f.offer.Name) {
+	if int64(len(r.data)) != f.offer.Size || bridge.MediaMIME(r.data) != fileMIME(f.offer.Name) {
 		return b.abortFile()
 	}
 	f.phase, f.data = fileStreaming, r.data

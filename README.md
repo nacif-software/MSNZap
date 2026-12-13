@@ -33,6 +33,7 @@ MSNZap is a small Go program that runs on your PC. It pretends to be the old Mes
 | 💬 **Text chats** | Send and receive 1:1 messages in the native MSN conversation window. |
 | 👥 **Groups** | WhatsApp groups appear as `[Grupo] name`. Incoming messages show who wrote them; replies go to the group. Groups you can't post in are marked `(somente leitura)`. |
 | 🖼️ **Photos** | Send a JPEG or PNG with MSN's **Send a file**. Incoming photos arrive as native file-transfer invitations. Captions arrive as text. |
+| **Audio and video** | Accept voice notes, audio and videos as files, then open them in a media player. Use **Send a file** to send audio or video up to 16 MiB. |
 | 🧑 **Display pictures** | Messenger sets your own display picture from WhatsApp at sign-in. Contacts' pictures appear when their privacy settings allow it. |
 | 📇 **Contact list** | Saved contacts, people you've chatted with, and your groups. If you have more than 1,500, the most recently active ones are included; the rest stay searchable on the history page. |
 | 🟢 **"Online" = recently active** | A contact shows online if *you* messaged them in the last 60 days, so the people you actually talk to rise to the top. (This is not WhatsApp's real presence.) |
@@ -56,7 +57,7 @@ MSNZap is a small Go program that runs on your PC. It pretends to be the old Mes
 
 ### Not supported (yet)
 
-- Voice notes, audio, video, documents and stickers are not played or downloaded in Messenger. They arrive as a short notice, such as `[Mensagem de voz — abra no celular]`, so you know to check your phone. Locations arrive with a map link, and contact cards and polls arrive as text summaries. View-once media is never shown.
+- No inline audio or video player. Documents, stickers and unsupported media arrive as a short notice to check your phone. Locations arrive with a map link, and contact cards and polls arrive as text summaries. View-once media is never shown.
 - Voice/video calls, nudges, WhatsApp Status, reactions, message edits and deletions, and typing indicators.
 - Your MSN status and personal message are not sent to WhatsApp, and contacts never show as Away or Busy.
 - Creating or managing groups. Use your phone for that.
@@ -99,7 +100,7 @@ Code map: `internal/msnwire` (MSNP server), `internal/msnweb` (SOAP/web services
 4. A private page opens in your browser. On your phone: **WhatsApp → Linked devices → Link a device**, then scan the QR code. If the code expires before you scan it, restart MSNZap to get a new one.
 5. Messenger opens. Sign in with the **local ID and password shown on that page**. Never type your real Microsoft, Escargot or WhatsApp password into Messenger.
 
-Keep the black `whatsmsn.exe` window open while you use Messenger; that's the bridge. Use a dedicated Windows install, since routing applies to everyone using that copy of Messenger.
+The installed app runs in the background without a terminal. To stop it, **exit Messenger from its notification-area icon**. Closing the contact list alone leaves Messenger running. Use a dedicated Windows install, since routing applies to everyone using that copy of Messenger.
 
 <details>
 <summary>Manual install (ZIP + PowerShell, no installer)</summary>
@@ -145,7 +146,7 @@ go test -mod=readonly ./...
 The installer is cross-built on macOS/Linux with Go and NSIS (`brew install makensis`). It writes `dist/MSNZap-Setup.exe`; see [installer/TESTING.md](installer/TESTING.md).
 
 ```sh
-VERSION=0.1.0 installer/build.sh
+VERSION=0.2.0 installer/build.sh
 ```
 
 Cross-compiling from macOS/Linux also works: `GOOS=windows GOARCH=amd64 go build ./cmd/whatsmsn`.

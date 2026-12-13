@@ -31,7 +31,7 @@ func TestUnrenderableMediaBecomesPlaceholder(t *testing.T) {
 		"contacts":        {&waE2E.Message{ContactsArrayMessage: &waE2E.ContactsArrayMessage{Contacts: []*waE2E.ContactMessage{{DisplayName: new("Ana")}, {DisplayName: new("Bia")}}}}, "[Contatos: Ana, Bia]", true},
 		"poll":            {&waE2E.Message{PollCreationMessageV3: &waE2E.PollCreationMessage{Name: new("Pizza ou churrasco?")}}, "[Enquete: Pizza ou churrasco?]", true},
 		"video":           {&waE2E.Message{VideoMessage: &waE2E.VideoMessage{}}, "[Vídeo — abra no celular]", true},
-		"video caption":   {&waE2E.Message{VideoMessage: &waE2E.VideoMessage{Caption: new("olha isso")}}, "[Vídeo — abra no celular]\nolha isso", true},
+		"video caption":   {&waE2E.Message{VideoMessage: &waE2E.VideoMessage{Caption: new("olha isso")}}, "[Vídeo — abra no celular]", true},
 		"document":        {&waE2E.Message{DocumentMessage: &waE2E.DocumentMessage{FileName: new("boleto.pdf"), Caption: new("segue")}}, "[Documento: boleto.pdf — abra no celular]\nsegue", true},
 		"no file name":    {&waE2E.Message{DocumentMessage: &waE2E.DocumentMessage{}}, "[Documento — abra no celular]", true},
 		"view-once video": {&waE2E.Message{VideoMessage: &waE2E.VideoMessage{ViewOnce: new(true), Caption: new("private")}}, "", true},
@@ -80,7 +80,7 @@ func TestLiveVoiceNoteNotifiesAndIsReadCandidate(t *testing.T) {
 	for _, p := range h.Pending() {
 		texts = append(texts, p.Text)
 	}
-	want := []string{"[Mensagem de voz — abra no celular]", "Ana: [Vídeo — abra no celular]\nfesta"}
+	want := []string{"[Mensagem de voz — abra no celular]", "Ana: [Vídeo — abra no celular]"}
 	if !slices.Equal(texts, want) {
 		t.Fatalf("pending = %q, want %q", texts, want)
 	}
@@ -172,8 +172,7 @@ func TestRepliedVoiceNoteIsMarkedRead(t *testing.T) {
 	}
 }
 
-// Text and video captions already flow in disappearing chats; a placeholder
-// carries no media, so it follows text rather than the photo exclusion.
+// A generic notice carries neither a caption nor a locator.
 func TestDisappearingChatsStillGetPlaceholders(t *testing.T) {
 	room := fixtureRoom("8703", "Sumindo")
 	c, h, _ := openTest(t)

@@ -27,16 +27,6 @@ type incomingImage struct {
 	expires int64
 }
 
-func imageExt(m string) string {
-	switch m {
-	case "image/jpeg":
-		return ".jpg"
-	case "image/png":
-		return ".png"
-	}
-	return ""
-}
-
 // ChatImageConfig checks the byte and pixel budgets before decoder allocation.
 func ChatImageConfig(data []byte) (image.Config, string, error) {
 	if len(data) == 0 || len(data) > MaxChatImageBytes {
@@ -44,7 +34,7 @@ func ChatImageConfig(data []byte) (image.Config, string, error) {
 	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 	mime := "image/" + format
-	if err != nil || imageExt(mime) == "" || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 8192 || cfg.Height > 8192 || int64(cfg.Width)*int64(cfg.Height) > 24_000_000 {
+	if err != nil || (format != "jpeg" && format != "png") || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 8192 || cfg.Height > 8192 || int64(cfg.Width)*int64(cfg.Height) > 24_000_000 {
 		return image.Config{}, "", errors.New("unsupported image format or dimensions")
 	}
 	return cfg, mime, nil
@@ -63,8 +53,8 @@ func ValidateChatImage(data []byte) (string, error) {
 }
 
 func (h *Hub) IncomingImage(id, name, mid, text string, stamp time.Time, target ReadTarget, ref []byte, size int64, mime string) error {
-	if len(ref) == 0 || len(ref) > 16<<10 || size <= 0 || size > MaxChatImageBytes || imageExt(mime) == "" || target.OwnerID == "" || target.ChatID != id || target.MessageID == "" {
-		return errors.New("invalid incoming image offer")
+	if len(ref) == 0 || len(ref) > 16<<10 || size <= 0 || size > MediaLimit(mime) || target.OwnerID == "" || target.ChatID != id || target.MessageID == "" {
+		return errors.New("invalid incoming media offer")
 	}
 	now := time.Now()
 	expires := stamp.Add(offerLifetime)
@@ -105,7 +95,7 @@ func (h *Hub) pendingImages(events []Event) []Event {
 			e.Contact.LastOutbound = time.UnixMilli(ms)
 		}
 		e.Contact.applyGroupGrant(grant)
-		e.Image.Name = "WhatsApp-" + e.Image.Key + imageExt(mime)
+		e.Image.Name = "WhatsApp-" + e.Image.Key + MediaExtension(mime)
 		e.MessageID = e.Image.Key
 		events = append(events, e)
 	}
@@ -144,11 +134,11 @@ func (h *Hub) FetchImage(ctx context.Context, id, key string) ([]byte, error) {
 		return nil, err
 	}
 	if int64(len(data)) != size {
-		return nil, errors.New("unexpected image size")
+		return nil, errors.New("unexpected media size")
 	}
-	actual, err := ValidateChatImage(data)
+	actual, err := validateChatMedia(data)
 	if err != nil || actual != mime {
-		return nil, errors.New("invalid WhatsApp image")
+		return nil, errors.New("invalid WhatsApp media")
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -169,7 +159,7 @@ func (h *Hub) FinishImage(id, key string) error {
 }
 
 func (h *Hub) SendImage(ctx context.Context, id string, data []byte) error {
-	if _, err := ValidateChatImage(data); err != nil {
+	if _, err := validateChatMedia(data); err != nil {
 		return err
 	}
 	return h.sendReply(ctx, id, func(ctx context.Context, tr Transport, peer string) error {

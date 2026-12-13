@@ -16,25 +16,22 @@ import (
 )
 
 // textContent distinguishes messages a person sent from protocol traffic
-// (keys, edits, revocations, reactions, receipts). Media Messenger cannot
-// render becomes a short Portuguese placeholder (the "[Foto]" convention), so
-// it still notifies like text. Never persist media or replay a view-once
-// caption: callers also blank the text for view-once wrapper messages.
+// (keys, edits, revocations, reactions, receipts). Media without a transfer
+// can still notify as text. Only authenticated live offers expose captions.
 func textContent(m *waE2E.Message) (text string, userMessage bool) {
+	if a := chatMedia(m); a.part != nil {
+		if m.GetImageMessage() != nil || a.part.GetViewOnce() || secondCopy(m) {
+			return "", true
+		}
+		return "[" + a.label + openOnPhone + "]", true
+	}
 	switch {
-	case m.GetImageMessage() != nil:
-		// Only the authenticated live photo path may expose an image caption.
-		return "", true
 	case m.GetConversation() != "":
 		return m.GetConversation(), true
 	case m.GetExtendedTextMessage() != nil:
 		return m.GetExtendedTextMessage().GetText(), true
-	case m.GetVideoMessage().GetViewOnce(), m.GetAudioMessage().GetViewOnce(),
-		m.GetPtvMessage().GetViewOnce(), m.GetInstantVideoMessage().GetViewOnce(),
-		secondCopy(m):
+	case secondCopy(m):
 		return "", true
-	case m.GetVideoMessage() != nil:
-		return withCaption("[Vídeo"+openOnPhone+"]", m.GetVideoMessage().GetCaption()), true
 	case m.GetDocumentMessage() != nil:
 		d := m.GetDocumentMessage()
 		label := "[Documento" + openOnPhone + "]"
@@ -42,13 +39,6 @@ func textContent(m *waE2E.Message) (text string, userMessage bool) {
 			label = "[Documento: " + name + openOnPhone + "]"
 		}
 		return withCaption(label, d.GetCaption()), true
-	case m.GetAudioMessage() != nil:
-		if m.GetAudioMessage().GetPTT() {
-			return "[Mensagem de voz" + openOnPhone + "]", true
-		}
-		return "[Áudio" + openOnPhone + "]", true
-	case m.GetPtvMessage() != nil, m.GetInstantVideoMessage() != nil:
-		return "[Mensagem de vídeo" + openOnPhone + "]", true
 	case m.GetStickerMessage() != nil:
 		return "[Figurinha]", true
 	case m.GetStickerPackMessage() != nil:
@@ -136,7 +126,7 @@ func secondCopy(m *waE2E.Message) bool {
 	case waE2E.MessageAssociation_HD_VIDEO_DUAL_UPLOAD, waE2E.MessageAssociation_HEVC_VIDEO_DUAL_UPLOAD,
 		waE2E.MessageAssociation_STREAMED_HD_VIDEO_DUAL_UPLOAD, waE2E.MessageAssociation_ORIGINAL_VIDEO_DUAL_UPLOAD,
 		waE2E.MessageAssociation_MOTION_PHOTO:
-		return m.GetVideoMessage() != nil || m.GetPtvMessage() != nil || m.GetDocumentMessage() != nil
+		return m.GetVideoMessage() != nil || m.GetPtvMessage() != nil || m.GetInstantVideoMessage() != nil || m.GetDocumentMessage() != nil
 	}
 	return false
 }
@@ -154,31 +144,41 @@ func (c *Client) message(ctx context.Context, e *events.Message) bool {
 	if e.IsViewOnce || e.IsViewOnceV2 || e.IsViewOnceV2Extension {
 		text = ""
 	}
-	photo := e.Message.GetImageMessage()
+	a := chatMedia(e.Message)
+	regular := a.part != nil && a.regular(e)
+	if a.part != nil && (!regular || e.SourceWebMsg != nil || e.UnavailableRequestID != "") {
+		// Keep contact activity, but never replay media or a private caption.
+		text = ""
+	}
+	liveMedia := regular && !a.disappearing(e) && e.SourceWebMsg == nil && e.UnavailableRequestID == "" && c.authenticatedGroups()
+	var target bridge.ReadTarget
+	if c.primary != nil && !i.IsFromMe && e.SourceWebMsg == nil && !c.owner.IsEmpty() && c.owner == c.wa.Store.GetJID() {
+		target = bridge.ReadTarget{OwnerID: c.owner.String(), ChatID: i.Chat.ToNonAD().String(), MessageID: i.ID}
+		if i.Chat.Server == types.GroupServer {
+			target.SenderID = i.Sender.ToNonAD().String()
+		}
+		if _, _, ok := c.readAddress(target); !ok || !validReadID(i.ID) {
+			target = bridge.ReadTarget{}
+		}
+	}
 	var ref []byte
-	var photoTarget bridge.ReadTarget
-	livePhoto := photo != nil && e.SourceWebMsg == nil && e.UnavailableRequestID == "" && regularImage(e) && c.authenticatedGroups()
-	if livePhoto && i.IsFromMe {
+	var kind string
+	if liveMedia && i.IsFromMe {
 		// A linked-device echo can beat SendMessage's return. Use the same
 		// local marker as the ACK, never a caption or a second file offer.
-		text = "[Foto]"
-	}
-	if livePhoto && !i.IsFromMe {
+		text = labeled(a.label, "")
+	} else if liveMedia && target.OwnerID != "" {
 		if i.Chat.Server != types.GroupServer && i.Chat.ToNonAD() != direct(i.Chat) {
 			return true
 		}
-		photoTarget = bridge.ReadTarget{OwnerID: c.owner.String(), ChatID: i.Chat.ToNonAD().String(), MessageID: i.ID}
-		if i.Chat.Server == types.GroupServer {
-			photoTarget.SenderID = i.Sender.ToNonAD().String()
-		}
-		if _, _, ok := c.readAddress(photoTarget); ok && validReadID(i.ID) {
-			ref = imageRef(photo)
-			if ref != nil {
-				text = photo.GetCaption()
-				if text == "" && i.Chat.Server == types.GroupServer {
-					text = "[Foto]"
-				}
+		ref, kind = mediaRef(a.part)
+		if ref != nil {
+			text = a.caption
+			if text == "" && i.Chat.Server == types.GroupServer {
+				text = labeled(a.label, "")
 			}
+		} else if a.part.GetDirectPath() != "" || a.part.GetFileLength() != 0 {
+			return true
 		}
 	}
 	if i.Chat.Server == types.GroupServer {
@@ -189,8 +189,9 @@ func (c *Client) message(ctx context.Context, e *events.Message) bool {
 		if err != nil || !member {
 			return err == nil
 		}
-		if photo != nil && c.rooms[i.Chat].disappearing {
-			ref, text = nil, ""
+		if liveMedia && c.rooms[i.Chat].disappearing {
+			ref = nil
+			text, _ = textContent(e.Message)
 		}
 		if mid == "" {
 			return false
@@ -217,18 +218,10 @@ func (c *Client) message(ctx context.Context, e *events.Message) bool {
 		if !c.authenticatedGroups() {
 			return false
 		}
-		return c.primary.IncomingImage(id, name, mid, text, i.Timestamp, photoTarget, ref, int64(photo.GetFileLength()), photo.GetMimetype()) == nil
+		return c.primary.IncomingImage(id, name, mid, text, i.Timestamp, target, ref, int64(a.part.GetFileLength()), kind) == nil
 	}
-	// Only an actual live inbound stanza on the primary device establishes
-	// a receipt target. Imports, phone sends, and recovery must not create one.
-	if photo == nil && c.primary != nil && !i.IsFromMe && e.SourceWebMsg == nil && !c.owner.IsEmpty() && c.owner == c.wa.Store.GetJID() {
-		target := bridge.ReadTarget{OwnerID: c.owner.String(), ChatID: i.Chat.ToNonAD().String(), MessageID: i.ID}
-		if i.Chat.Server == types.GroupServer {
-			target.SenderID = i.Sender.ToNonAD().String()
-		}
-		if _, _, ok := c.readAddress(target); ok && validReadID(i.ID) {
-			return c.primary.IncomingWithReadTarget(id, name, mid, text, i.Timestamp, target) == nil
-		}
+	if text != "" && target.OwnerID != "" {
+		return c.primary.IncomingWithReadTarget(id, name, mid, text, i.Timestamp, target) == nil
 	}
 	if i.IsFromMe || text == "" {
 		return c.sink.Import(id, name, []bridge.HistoryEntry{{MessageID: mid, Text: text, Timestamp: i.Timestamp, Outbound: i.IsFromMe}}) == nil

@@ -28,7 +28,7 @@ The elevated installer does no per-user work. On first start, the launcher (`Sta
 | `%TEMP%\MSNZap-install-powershell.log` | transcript of every elevated PowerShell step (detection, download, routing, restore) |
 | `%LOCALAPPDATA%\WhatsMSN\launcher.log` | the Start menu launcher (`.old` after 1 MB) |
 | A screenshot of the installer's details list | right-click the list, then **Copy Details To Clipboard** |
-| A screenshot of the black `whatsmsn.exe` window | if the bridge fails |
+| A screenshot of the MSNZap error dialog | if the bridge fails |
 
 To open a log folder, paste `%TEMP%` or `%LOCALAPPDATA%\WhatsMSN` into the Explorer address bar.
 
@@ -52,18 +52,16 @@ To open a log folder, paste `%TEMP%` or `%LOCALAPPDATA%\WhatsMSN` into the Explo
    - The silent install shows windows or hangs.
    - The "Abrir o instalador do Messenger na tela?" prompt appears. Report it, then answer Yes and finish the Escargot wizard.
    - You end up at the manual Retry/Cancel box.
-6. **Finish page:** leave "Abrir o MSNZap agora" checked and click Finish. A **PowerShell console window titled "MSNZap"** opens, not as administrator.
-   - First run: `Primeira execucao: criando o certificado local (so vale para 127.0.0.1)...`
+6. **Finish page:** leave "Abrir o MSNZap agora" checked and click Finish. No terminal window or tab should appear.
    - A Windows **Security Warning** asks you to install a certificate for `localhost`. Click **Yes**.
-   - `Iniciando a ponte MSNZap...`. A second, black `whatsmsn.exe` window opens: that is the bridge. Keep it open.
+   - Check that `whatsmsn.exe` runs in the background as the signed-in user.
    - The browser opens the private pairing page with a QR code. Scan it with **WhatsApp → Linked devices → Link a device**.
    - Messenger 2009 opens. Sign in with the **local** e-mail (`me@whatsmsn.invalid`) and the password shown on the pairing page.
-   - The MSNZap console says `Pronto!` and closes after 15 s.
 7. Check that the contact list loads, then send and receive a message with a consenting contact.
-8. **Second start:** exit Messenger, including its tray icon, then close the black bridge window. Open **MSNZap** from the Start menu again. There should be no certificate prompt this time, and Messenger should open.
-9. **Already running:** with the bridge running, exit only Messenger and click the shortcut again. Expect `A ponte ja esta rodando; abrindo o Messenger...`.
-10. **Errors:** if the MSNZap console shows `ERRO / ERROR`, it stays open until you press Enter. Send `launcher.log`.
-11. **Autostart** (only if you checked it): after the first launch, the MSNZap console says `Inicio automatico ativado`. Sign out and back in to Windows. The launcher should start minimized and open Messenger, without opening the pairing page in the browser.
+8. **Second start:** exit Messenger from its tray icon. Check that `whatsmsn.exe` exits too. Open **MSNZap** from the Start menu again. There should be no certificate prompt this time, and Messenger should open.
+9. **Already running:** click the shortcut again. There should be no second bridge or terminal.
+10. **Errors:** startup errors should display a dialog. Send `launcher.log`.
+11. **Autostart** (only if you checked it): sign out and back in to Windows. Messenger should open without a terminal or pairing page.
 
 ## Scenario B: Messenger already installed
 
@@ -109,10 +107,10 @@ This is the Contacts/address-book compatibility issue, not a diagnosis for earli
 
 ## Known limitations to keep in mind while testing
 
-- The launcher's console messages are plain ASCII Portuguese without accents ("execucao", "ja esta"), on purpose, so that Windows PowerShell 5.1 reads the scripts correctly.
+- The launcher log uses plain ASCII Portuguese without accents so that Windows PowerShell 5.1 reads the scripts correctly.
 
 - The installer is **unsigned**, so SmartScreen warns about it.
 - An **AllSigned execution policy set by Group Policy** overrides `-ExecutionPolicy Bypass`. The launcher then fails; this is expected on managed PCs.
 - **Over-the-shoulder UAC** means a standard user who types an admin's password. In that case the per-user uninstall questions look at the *admin's* profile, and `%TEMP%` logs land in the admin's temp folder. Test with an admin account first.
 - The built-in **Administrator** account with UAC off always runs elevated. The launcher refuses to start in that case, by design.
-- The pairing page opens in the browser on every manual start. It does not open on autostart; the URL is printed in the bridge window.
+- The pairing page opens in the browser on manual startup. After autostart, exit Messenger from its tray icon and start MSNZap manually if you need the page.

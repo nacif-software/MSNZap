@@ -2,10 +2,10 @@
 # Build the MSNZap Windows installer from macOS, Linux, or Git Bash on Windows.
 # Requires: Go (see go.mod) and NSIS 3.x makensis on PATH.
 # Output: dist/MSNZap-Setup.exe (+ its SHA-256).
-# Env: VERSION=x.y.z (default 0.1.0)
+# Env: VERSION=x.y.z (default 0.2.0)
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-version="${VERSION:-0.1.0}"
+version="${VERSION:-0.2.0}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "VERSION must be x.y.z, got: $version" >&2; exit 1; }
 stage="$root/dist/installer-stage"
 out="$root/dist/MSNZap-Setup.exe"
@@ -15,6 +15,7 @@ rm -rf "$stage"
 mkdir -p "$stage"
 echo "==> go build (windows/amd64)"
 (cd "$root" && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -mod=readonly -o "$stage/whatsmsn.exe" ./cmd/whatsmsn)
+(cd "$root" && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -mod=readonly -ldflags="-H windowsgui" -o "$stage/MSNZap.exe" ./cmd/msnzap)
 
 echo "==> staging"
 for f in Configure-WLM.ps1 Start-WhatsMSN.ps1 WlmRouting.ps1 LocalTrust.ps1; do cp "$root/windows/$f" "$stage/"; done

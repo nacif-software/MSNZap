@@ -6,13 +6,11 @@ Start the local bridge and the configured WLM 2009 client as the normal user.
 First run: -TrustLocalCertificate explicitly trusts this bridge's loopback-only
 public server certificate in CurrentUser\Root. Never enter your WhatsApp,
 Microsoft or Escargot password in WLM; use the local credentials in the bridge
-control page. Sign out and exit WLM before ending the bridge console.
+control page.
 
--Launcher is what the installer's Start menu shortcut uses: it keeps this
-console open with bilingual messages, initializes and trusts the local
-certificate on first run (one Windows confirmation), offers to close a
-Messenger that is already open, logs to %LOCALAPPDATA%\WhatsMSN\launcher.log
-and waits for Enter on errors. -Autostart is the launcher variant used at
+-Launcher runs without a console from the installed MSNZap.exe. It logs to
+%LOCALAPPDATA%\WhatsMSN\launcher.log and uses dialogs for prompts and errors.
+The bridge exits with Messenger. -Autostart is the launcher variant used at
 Windows sign-in (no pairing page in the browser).
 .EXAMPLE
 .\Start-WhatsMSN.ps1 -TrustLocalCertificate
@@ -31,9 +29,9 @@ param(
 $ErrorActionPreference = 'Stop'
 if ($Autostart) { $Launcher = [switch]$true }
 $dataDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'WhatsMSN'
-$self = $PSCommandPath
+if ($Launcher) { Add-Type -AssemblyName System.Windows.Forms }
 
-# Launcher-only console output: Portuguese first, English below it.
+# Bilingual launcher transcript.
 function Say ([string]$Pt, [string]$En, [string]$Color = 'White') {
     Write-Host $Pt -ForegroundColor $Color
     if ($En) { Write-Host "  $En" -ForegroundColor DarkGray }
@@ -61,9 +59,8 @@ function Sync-Autostart {
     $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
     $marker = Join-Path $dataDir 'autostart-applied'
     $wanted = [IO.File]::Exists((Join-Path $PSScriptRoot 'autostart.flag'))
-    if ($wanted -and ![IO.File]::Exists($marker)) {
-        $ps = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
-        $cmd = "`"$ps`" -NoProfile -ExecutionPolicy Bypass -WindowStyle Minimized -File `"$self`" -Autostart"
+    $cmd = "`"$PSScriptRoot\MSNZap.exe`" -Autostart"
+    if ($wanted -and (![IO.File]::Exists($marker) -or [IO.File]::ReadAllText($marker) -ne $cmd)) {
         $null = New-ItemProperty -Path $runKey -Name 'WhatsMSN' -Value $cmd -PropertyType String -Force
         [IO.File]::WriteAllText($marker, $cmd)
         Say 'Inicio automatico ativado: o MSNZap abrira quando voce entrar no Windows.' 'Autostart enabled for your Windows user.' Green
@@ -108,8 +105,8 @@ function Invoke-WhatsMSN {
         $open = @(Get-Process -Name msnmsgr,wlcomm -ErrorAction SilentlyContinue | Where-Object SessionId -eq $session)
         if ($open.Count -gt 0) {
             Say 'O Messenger esta aberto sem o MSNZap e precisa ser fechado antes.' 'Messenger is open without the bridge and must be closed first.' Yellow
-            $answer = Read-Host 'Fechar o Messenger agora? / Close Messenger now? [S/n]'
-            if ($answer -match '^\s*(n|no|nao)\s*$') { Stop-With 'Messenger is still open.' 'Feche o Messenger (inclusive o icone perto do relogio) e abra o MSNZap de novo.' }
+            $answer = [Windows.Forms.MessageBox]::Show("Fechar o Messenger agora?`nClose Messenger now to start MSNZap?", 'MSNZap', 'YesNo', 'Question', 'Button2')
+            if ($answer -ne 'Yes') { return }
             $open | Stop-Process -Force -ErrorAction SilentlyContinue
             $until = [DateTime]::UtcNow.AddSeconds(15)
             while (@(Get-Process -Name msnmsgr,wlcomm -ErrorAction SilentlyContinue).Count -gt 0 -and [DateTime]::UtcNow -lt $until) { Start-Sleep -Milliseconds 250 }
@@ -142,15 +139,23 @@ function Invoke-WhatsMSN {
     }
     if ($Launcher) { Say 'Iniciando a ponte MSNZap...' 'Starting the bridge...' Cyan }
     # Check actual socket ownership, not just a connect() to an arbitrary local service.
-    $startArgs = @{ FilePath = $bridge; WorkingDirectory = $PSScriptRoot; PassThru = $true }
-    if ($Autostart) { $startArgs.ArgumentList = '-no-browser' }
-    $process = Start-Process @startArgs
+    if ($Launcher) {
+        $info = [Diagnostics.ProcessStartInfo]::new($bridge, '-follow-messenger')
+        if ($Autostart) { $info.Arguments += ' -no-browser' }
+        $info.WorkingDirectory = $PSScriptRoot
+        $info.UseShellExecute = $false
+        $info.CreateNoWindow = $true
+        $info.RedirectStandardInput = $true
+        $process = [Diagnostics.Process]::Start($info)
+    } else {
+        $process = Start-Process -FilePath $bridge -WorkingDirectory $PSScriptRoot -PassThru
+    }
     $null = $process.Handle # keeps ExitCode readable after exit
     try {
         $until = [DateTime]::UtcNow.AddSeconds(30)
         do {
             if ($process.HasExited) {
-                $msg = "Bridge exited before becoming ready (exit $($process.ExitCode)). Check the bridge console; ports 80, 443 and 1863 must be free."
+                $msg = "Bridge exited before becoming ready (exit $($process.ExitCode)). Ports 80, 443 and 1863 must be free."
                 if ($Launcher) { Stop-With ($msg + (Get-PortOwners)) 'A ponte fechou ao iniciar. Normalmente outro programa (servidor web, IIS, Skype antigo) esta usando as portas 80, 443 ou 1863 deste PC.' }
                 throw $msg
             }
@@ -173,11 +178,12 @@ function Invoke-WhatsMSN {
                 if ($tls.RemoteCertificate.GetRawCertDataString() -cne $expected.GetRawCertDataString()) { throw 'Unexpected certificate on the local HTTPS listener.' }
             } finally { $tls.Dispose() }
         } finally { $tcp.Dispose() }
-        Start-Process -FilePath $components[0] -WorkingDirectory ([IO.Path]::GetDirectoryName($components[0]))
+        $messenger = Start-Process -FilePath $components[0] -WorkingDirectory ([IO.Path]::GetDirectoryName($components[0])) -PassThru
         if ($Launcher) {
+            $process.StandardInput.WriteLine($messenger.Id)
+            $process.StandardInput.Close()
             Say 'Pronto! O Messenger esta abrindo.' 'Ready! Messenger is starting.' Green
             Say 'Primeira vez: na pagina que abriu no navegador, leia o QR code no celular (WhatsApp > Aparelhos conectados) e entre no Messenger com o e-mail e a senha LOCAIS mostrados nela.' 'First time: scan the QR code on the page that opened in your browser, then sign in to Messenger with the LOCAL e-mail and password shown there.'
-            Say 'Nao feche a janela "whatsmsn.exe": ela e a ponte. Saia do Messenger antes de fecha-la.' 'Keep the "whatsmsn.exe" window open; exit Messenger before closing it.' Yellow
         } else {
             Write-Host 'Use the bridge control page to link WhatsApp, then enter the displayed LOCAL credentials in Messenger. Exit WLM before stopping the bridge.'
         }
@@ -192,7 +198,7 @@ function Invoke-WhatsMSN {
 
 if (!$Launcher) { Invoke-WhatsMSN; return }
 
-# Launcher mode: visible console, log file, and no vanishing window on errors.
+# Launcher mode: no console. Keep diagnostics and surface errors in a dialog.
 $log = Join-Path $dataDir 'launcher.log'
 $transcript = $false
 try {
@@ -201,26 +207,14 @@ try {
     $null = Start-Transcript -Path $log -Append
     $transcript = $true
 } catch { Write-Host "(log unavailable: $($_.Exception.Message))" -ForegroundColor DarkGray }
-try { $Host.UI.RawUI.WindowTitle = 'MSNZap' } catch { }
-$failed = $false
 try {
     Say 'MSNZap' 'WhatsApp no Windows Live Messenger 2009' Cyan
     Invoke-WhatsMSN
 } catch {
-    $failed = $true
-    Write-Host ''
-    Write-Host 'ERRO / ERROR:' -ForegroundColor Red
-    Write-Host $_.Exception.Message -ForegroundColor Red
-    Write-Host ''
-    Say "Detalhes no log: $log" "Details in the log: $log" Gray
-}
-if ($transcript) { try { $null = Stop-Transcript } catch { } }
-if ($failed) {
-    $null = Read-Host 'Pressione Enter para fechar / Press Enter to close'
-    exit 1
-}
-if (!$Autostart) {
-    Say 'Esta janela fecha sozinha em 15 segundos.' 'This window closes in 15 seconds.' DarkGray
-    Start-Sleep -Seconds 15
+    $message = "$($_.Exception.Message)`n`nLog: $log"
+    Write-Host $message
+    $null = [Windows.Forms.MessageBox]::Show($message, 'MSNZap', 'OK', 'Error')
+} finally {
+    if ($transcript) { try { $null = Stop-Transcript } catch { } }
 }
 exit 0

@@ -26,7 +26,7 @@ SetCompressor /SOLID lzma
 !define PS '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -InputFormat None -ExecutionPolicy Bypass -File'
 
 !ifndef VERSION
-  !define VERSION "0.1.0"
+  !define VERSION "0.2.0"
 !endif
 !ifndef STAGE
   !error "Pass -DSTAGE=<staging dir> (use installer/build.sh)"
@@ -190,7 +190,7 @@ FunctionEnd
 !macro Shortcut lnk
   SetOutPath "$INSTDIR" ; becomes the shortcut's working directory
   ClearErrors
-  CreateShortcut "${lnk}" "$WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" '-NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\Start-WhatsMSN.ps1" -Launcher' "$INSTDIR\MSNZap.ico" 0 SW_SHOWNORMAL "" "${PRODUCT_NAME}"
+  CreateShortcut "${lnk}" "$INSTDIR\MSNZap.exe" "" "$INSTDIR\MSNZap.ico" 0 SW_SHOWNORMAL "" "${PRODUCT_NAME}"
   ${If} ${Errors}
     ${Log} "WARNING: could not create shortcut ${lnk}"
   ${Else}
@@ -336,6 +336,7 @@ Section "-Core" SecCore
 
   SetOutPath "$INSTDIR"
   File "${STAGE}\whatsmsn.exe"
+  File "${STAGE}\MSNZap.exe"
   File "${STAGE}\Start-WhatsMSN.ps1"
   File "${STAGE}\LocalTrust.ps1"
   File "${STAGE}\WlmRouting.ps1"
@@ -355,9 +356,7 @@ Section "-Core" SecCore
   Delete "$INSTDIR\WhatsMessenger.ico"
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
-  ; All-users Start menu entry -> PowerShell launcher (keeps its console visible).
-  ; The link stores the literal System32 path; 64-bit Explorer resolves it to
-  ; 64-bit PowerShell.
+  ; GUI bootstrapper starts the user launcher without creating a console.
   !insertmacro Shortcut "$SMPROGRAMS\${PRODUCT_NAME}.lnk"
 
   WriteRegStr HKLM "${UNINST_KEY}" "DisplayName" "${PRODUCT_NAME}"
@@ -467,6 +466,7 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\${PRODUCT_NAME}.lnk"
   Delete "$DESKTOP\${PRODUCT_NAME}.lnk"
   Delete "$INSTDIR\whatsmsn.exe"
+  Delete "$INSTDIR\MSNZap.exe"
   Delete "$INSTDIR\Start-WhatsMSN.ps1"
   Delete "$INSTDIR\LocalTrust.ps1"
   Delete "$INSTDIR\WlmRouting.ps1"

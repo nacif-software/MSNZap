@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"mime"
 	"net/http"
 	"net/url"
 	"path"
@@ -21,7 +22,7 @@ import (
 	"whatsmsn/internal/bridge"
 )
 
-var errImage = errors.New("WhatsApp image transfer unavailable")
+var errImage = errors.New("WhatsApp media transfer unavailable")
 
 const maxImagePath = 4096
 
@@ -58,34 +59,85 @@ func chatMediaHTTP() *http.Client {
 	}}
 }
 
+type mediaPart interface {
+	whatsmeow.DownloadableMessage
+	GetFileLength() uint64
+	GetMimetype() string
+	GetViewOnce() bool
+	GetContextInfo() *waE2E.ContextInfo
+}
+
+type attachment struct {
+	part    mediaPart
+	field   protoreflect.Name
+	label   string
+	caption string
+}
+
+func chatMedia(m *waE2E.Message) attachment {
+	switch {
+	case m.GetImageMessage() != nil:
+		return attachment{m.ImageMessage, "imageMessage", "Foto", m.ImageMessage.GetCaption()}
+	case m.GetAudioMessage() != nil:
+		label := "Áudio"
+		if m.AudioMessage.GetPTT() {
+			label = "Mensagem de voz"
+		}
+		return attachment{m.AudioMessage, "audioMessage", label, ""}
+	case m.GetVideoMessage() != nil:
+		return attachment{m.VideoMessage, "videoMessage", "Vídeo", m.VideoMessage.GetCaption()}
+	case m.GetPtvMessage() != nil:
+		return attachment{m.PtvMessage, "ptvMessage", "Mensagem de vídeo", m.PtvMessage.GetCaption()}
+	case m.GetInstantVideoMessage() != nil:
+		return attachment{m.InstantVideoMessage, "instantVideoMessage", "Mensagem de vídeo", m.InstantVideoMessage.GetCaption()}
+	}
+	return attachment{}
+}
+
 // Accept exactly one content field; the proto isn't a oneof. Never interpret a
-// nested image (control, edit, reaction, private wrapper) as an ordinary send.
-func regularImage(e *events.Message) bool {
-	if (!e.Info.IsFromMe && e.Info.DeviceSentMeta != nil) || e.Info.Category != "" || (e.Info.StanzaTag != "" && e.Info.StanzaTag != "message") || e.Info.Multicast || e.NewsletterMeta != nil || e.IsEdit || e.IsEphemeral || e.IsViewOnce || e.IsViewOnceV2 || e.IsViewOnceV2Extension || e.IsSpoiler || e.IsBotInvoke || e.IsLottieSticker || e.IsAudioSticker || e.IsGroupMentioned || e.IsDocumentWithCaption {
+// nested attachment (control, edit, reaction, private wrapper) as a send.
+func (a attachment) regular(e *events.Message) bool {
+	if (!e.Info.IsFromMe && e.Info.DeviceSentMeta != nil) || e.Info.Category != "" || (e.Info.StanzaTag != "" && e.Info.StanzaTag != "message") || e.Info.Multicast || e.NewsletterMeta != nil || e.IsEdit || e.IsViewOnce || e.IsViewOnceV2 || e.IsViewOnceV2Extension || e.IsSpoiler || e.IsBotInvoke || e.IsLottieSticker || e.IsAudioSticker || e.IsGroupMentioned || e.IsDocumentWithCaption {
 		return false
 	}
-	if e.RawMessage != nil && e.RawMessage != e.Message && !(e.Info.IsFromMe && e.RawMessage.GetDeviceSentMessage().GetMessage() == e.Message) {
+	raw := e.RawMessage
+	if e.Info.IsFromMe && raw.GetDeviceSentMessage() != nil {
+		raw = raw.GetDeviceSentMessage().GetMessage()
+	}
+	if raw != nil && raw != e.Message && !(e.IsEphemeral && raw.GetEphemeralMessage().GetMessage() == e.Message) {
 		return false
 	}
-	m := e.Message.GetImageMessage()
-	ci := m.GetContextInfo()
 	if mc := e.Message.GetMessageContextInfo(); mc.GetMessageAddOnDurationInSecs() != 0 || mc.GetMessageAssociation() != nil || mc.GetLimitSharing() != nil || mc.GetLimitSharingV2() != nil {
 		return false
 	}
-	if m == nil || m.GetViewOnce() || ci.GetExpiration() != 0 || ci.GetEphemeralSettingTimestamp() != 0 || len(ci.GetEphemeralSharedSecret()) != 0 || ci.GetDisappearingMode() != nil {
-		return false
-	}
 	msg := e.Message.ProtoReflect()
-	plain := len(msg.GetUnknown()) == 0
+	plain := !a.part.GetViewOnce() && len(msg.GetUnknown()) == 0
 	msg.Range(func(f protoreflect.FieldDescriptor, _ protoreflect.Value) bool {
-		plain = plain && (f.Name() == "imageMessage" || f.Name() == "messageContextInfo")
+		plain = plain && (f.Name() == a.field || f.Name() == "messageContextInfo")
 		return plain
 	})
 	return plain
 }
 
-func validImageLocator(m *waE2E.ImageMessage) bool {
-	if m.GetFileLength() == 0 || m.GetFileLength() > bridge.MaxChatImageBytes || (m.GetMimetype() != "image/png" && m.GetMimetype() != "image/jpeg") || len(m.MediaKey) != 32 || len(m.FileSHA256) != sha256.Size || len(m.FileEncSHA256) != sha256.Size || bytes.Equal(m.FileSHA256, m.FileEncSHA256) {
+func (a attachment) disappearing(e *events.Message) bool {
+	ci := a.part.GetContextInfo()
+	return e.IsEphemeral || ci.GetExpiration() != 0 || ci.GetEphemeralSettingTimestamp() != 0 || len(ci.GetEphemeralSharedSecret()) != 0 || ci.GetDisappearingMode() != nil
+}
+
+func mediaType(m string) whatsmeow.MediaType {
+	switch {
+	case strings.HasPrefix(m, "image/"):
+		return whatsmeow.MediaImage
+	case strings.HasPrefix(m, "audio/"):
+		return whatsmeow.MediaAudio
+	case strings.HasPrefix(m, "video/"):
+		return whatsmeow.MediaVideo
+	}
+	return ""
+}
+
+func validMediaLocator(m *waE2E.ImageMessage) bool {
+	if m.GetFileLength() == 0 || m.GetFileLength() > uint64(bridge.MediaLimit(m.GetMimetype())) || len(m.MediaKey) != 32 || len(m.FileSHA256) != sha256.Size || len(m.FileEncSHA256) != sha256.Size || bytes.Equal(m.FileSHA256, m.FileEncSHA256) {
 		return false
 	}
 	s := m.GetDirectPath()
@@ -96,21 +148,54 @@ func validImageLocator(m *waE2E.ImageMessage) bool {
 	return err == nil && u.Host == "" && u.Path != "/" && path.Clean(u.Path) == u.Path && !strings.ContainsRune(u.Path, '\\')
 }
 
-// Whitelist fields in storage AND at use. Never persist a caption, URL,
-// thumbnail, quote, identifying metadata, or unknown protobuf field in ref.
-func imageLocator(m *waE2E.ImageMessage) *waE2E.ImageMessage {
-	return &waE2E.ImageMessage{Mimetype: m.Mimetype, DirectPath: m.DirectPath, MediaKey: m.MediaKey, FileSHA256: m.FileSHA256, FileEncSHA256: m.FileEncSHA256, FileLength: m.FileLength}
+// Keep the existing image-ref wire format for all media. Only these six
+// fields survive storage; the canonical MIME selects the SDK decryption key
+// family. Never retain the original message, URL, caption, quote or thumbnail.
+func mediaRef(p mediaPart) ([]byte, string) {
+	if len(p.GetMimetype()) > 256 {
+		return nil, ""
+	}
+	kind, params, err := mime.ParseMediaType(p.GetMimetype())
+	if err != nil || mediaType(kind) != whatsmeow.GetMediaType(p) {
+		return nil, ""
+	}
+	if codec := params["codecs"]; kind == "audio/ogg" && codec != "" && !strings.EqualFold(codec, "opus") {
+		return nil, ""
+	}
+	m := &waE2E.ImageMessage{
+		Mimetype: &kind, DirectPath: new(p.GetDirectPath()), FileLength: new(p.GetFileLength()),
+		MediaKey: p.GetMediaKey(), FileSHA256: p.GetFileSHA256(), FileEncSHA256: p.GetFileEncSHA256(),
+	}
+	if !validMediaLocator(m) {
+		return nil, ""
+	}
+	b, err := proto.Marshal(m)
+	if err != nil {
+		return nil, ""
+	}
+	return b, kind
 }
 
-func imageRef(m *waE2E.ImageMessage) []byte {
-	if !validImageLocator(m) {
-		return nil
+// Reconstruct from the allowlist even for previously stored refs. Downloads
+// must use DirectPath, and whatsmeow derives the keys from the concrete type.
+func typedMedia(m *waE2E.ImageMessage) mediaPart {
+	switch mediaType(m.GetMimetype()) {
+	case whatsmeow.MediaAudio:
+		return &waE2E.AudioMessage{
+			Mimetype: m.Mimetype, DirectPath: m.DirectPath, FileLength: m.FileLength,
+			MediaKey: m.MediaKey, FileSHA256: m.FileSHA256, FileEncSHA256: m.FileEncSHA256,
+		}
+	case whatsmeow.MediaVideo:
+		return &waE2E.VideoMessage{
+			Mimetype: m.Mimetype, DirectPath: m.DirectPath, FileLength: m.FileLength,
+			MediaKey: m.MediaKey, FileSHA256: m.FileSHA256, FileEncSHA256: m.FileEncSHA256,
+		}
+	default:
+		return &waE2E.ImageMessage{
+			Mimetype: m.Mimetype, DirectPath: m.DirectPath, FileLength: m.FileLength,
+			MediaKey: m.MediaKey, FileSHA256: m.FileSHA256, FileEncSHA256: m.FileEncSHA256,
+		}
 	}
-	b, err := proto.Marshal(imageLocator(m))
-	if err != nil {
-		return nil
-	}
-	return b
 }
 
 type imageGrant struct {
@@ -159,7 +244,7 @@ func (c *Client) DownloadImage(ctx context.Context, ownerID, peerID string, ref 
 		return nil, errImage
 	}
 	var m waE2E.ImageMessage
-	if proto.Unmarshal(ref, &m) != nil || !validImageLocator(&m) {
+	if proto.Unmarshal(ref, &m) != nil || !validMediaLocator(&m) {
 		return nil, errImage
 	}
 	ctx, cancel := withGrant(ctx, g.grant)
@@ -172,8 +257,8 @@ func (c *Client) DownloadImage(ctx context.Context, ownerID, peerID string, ref 
 	if ctx.Err() != nil {
 		return nil, errImage
 	}
-	b, err := c.media.Download(ctx, imageLocator(&m))
-	if err != nil || ctx.Err() != nil || int64(len(b)) != n || sha256.Sum256(b) != *(*[32]byte)(m.FileSHA256) {
+	b, err := c.media.Download(ctx, typedMedia(&m))
+	if err != nil || ctx.Err() != nil || int64(len(b)) != n || sha256.Sum256(b) != *(*[32]byte)(m.FileSHA256) || bridge.MediaMIME(b) != m.GetMimetype() {
 		return nil, errImage
 	}
 	c.eventsMu.Lock()
@@ -196,27 +281,50 @@ func (c *Client) SendImage(ctx context.Context, id string, data []byte) error {
 	defer cancel()
 	ctx, deadline := context.WithTimeout(ctx, time.Minute)
 	defer deadline()
-	// Hub.SendImage validated all pixels before dispatch. The wire message
-	// only needs the dimensions and type; don't decode a large bitmap twice.
-	cfg, mime, err := bridge.ChatImageConfig(data)
-	if err != nil {
-		return err
+	kind := bridge.MediaMIME(data)
+	if kind == "" {
+		return errImage
+	}
+	typ := mediaType(kind)
+	var width, height uint32
+	if typ == whatsmeow.MediaImage {
+		// Hub.SendImage already validated all pixels. Read only the header.
+		cfg, _, err := bridge.ChatImageConfig(data)
+		if err != nil {
+			return err
+		}
+		width, height = uint32(cfg.Width), uint32(cfg.Height)
 	}
 	if now, err := c.startImage(id, true); err != nil || now != g || ctx.Err() != nil {
 		return errImage
 	}
-	u, err := c.media.Upload(ctx, data, whatsmeow.MediaImage)
+	u, err := c.media.Upload(ctx, data, typ)
 	if err != nil {
 		return errImage
 	}
-	m := &waE2E.ImageMessage{Mimetype: &mime, Width: new(uint32(cfg.Width)), Height: new(uint32(cfg.Height)), URL: &u.URL, DirectPath: &u.DirectPath, MediaKey: u.MediaKey, FileLength: &u.FileLength, FileSHA256: u.FileSHA256, FileEncSHA256: u.FileEncSHA256}
-	if !validImageLocator(m) || u.FileLength != uint64(len(data)) || sha256.Sum256(data) != *(*[32]byte)(u.FileSHA256) {
+	m := &waE2E.ImageMessage{Mimetype: &kind, DirectPath: &u.DirectPath, MediaKey: u.MediaKey, FileLength: &u.FileLength, FileSHA256: u.FileSHA256, FileEncSHA256: u.FileEncSHA256}
+	if !validMediaLocator(m) || u.FileLength != uint64(len(data)) || sha256.Sum256(data) != *(*[32]byte)(u.FileSHA256) {
 		return errImage
+	}
+	msg := &waE2E.Message{}
+	switch p := typedMedia(m).(type) {
+	case *waE2E.ImageMessage:
+		p.URL, p.Width, p.Height = &u.URL, &width, &height
+		msg.ImageMessage = p
+	case *waE2E.AudioMessage:
+		p.URL = &u.URL
+		if kind == "audio/ogg" {
+			p.Mimetype, p.PTT = new("audio/ogg; codecs=opus"), new(true)
+		}
+		msg.AudioMessage = p
+	case *waE2E.VideoMessage:
+		p.URL = &u.URL
+		msg.VideoMessage = p
 	}
 	if now, err := c.startImage(id, true); err != nil || now != g || ctx.Err() != nil {
 		return errImage
 	}
-	sent, err := c.groupConn.SendMessage(ctx, g.peer, &waE2E.Message{ImageMessage: m}, whatsmeow.SendRequestExtra{CheckPermissions: g.peer.Server == types.GroupServer})
+	sent, err := c.groupConn.SendMessage(ctx, g.peer, msg, whatsmeow.SendRequestExtra{CheckPermissions: g.peer.Server == types.GroupServer})
 	if err != nil || sent.ID == "" || sent.Timestamp.IsZero() {
 		return errImage
 	}
@@ -229,5 +337,5 @@ func (c *Client) SendImage(ctx context.Context, id string, data []byte) error {
 	if g.peer.Server == types.GroupServer {
 		mid = bridge.GroupMessageID("", mid)
 	}
-	return c.sink.Import(id, "", []bridge.HistoryEntry{{MessageID: mid, Text: "[Foto]", Timestamp: sent.Timestamp, Outbound: true}})
+	return c.sink.Import(id, "", []bridge.HistoryEntry{{MessageID: mid, Text: labeled(chatMedia(msg).label, ""), Timestamp: sent.Timestamp, Outbound: true}})
 }

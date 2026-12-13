@@ -74,13 +74,29 @@ type fileClient struct {
 	ns      *testClient
 	contact bridge.Contact
 	media   *fakeMedia
+	mime    string
 }
 
-func mediaFixture(t *testing.T, group bool) *fileClient {
+type relayCase struct {
+	label, mime, name string
+	group             bool
+}
+
+var (
+	directPNG  = relayCase{"DirectPNG", "image/png", "café 🌅.PNG", false}
+	groupJPEG  = relayCase{"JoinedGroupJPEG", "image/jpeg", "café 🌅.jpeg", true}
+	relayCases = []relayCase{
+		directPNG, groupJPEG,
+		{"DirectVoiceNote", "audio/ogg", "note.OGG", false},
+		{"JoinedGroupVideo", "video/mp4", "clip.Mp4", true},
+	}
+)
+
+func mediaFixture(t *testing.T, tc relayCase) *fileClient {
 	t.Helper()
 	h, cfg := fixture(t)
 	id := "123@s.whatsapp.net"
-	if group {
+	if tc.group {
 		id = "12300045@g.us"
 		if err := h.SetGroups(map[string]string{id: "Room", "56700067@g.us": "Room"}); err != nil {
 			t.Fatal(err)
@@ -95,6 +111,42 @@ func mediaFixture(t *testing.T, group bool) *fileClient {
 			c = row
 		}
 	}
+	m := &fakeMedia{transport: transport{pic: []byte("avatar fixture")}, peer: id, data: relayData(t, tc.mime), epoch: make(chan struct{}), fetchStarted: make(chan struct{})}
+	h.SetTransport(m)
+	n := dial(t, cfg.MSNPAddr)
+	n.login(h, cfg)
+	n.tx("CHG 5 NLN 0:0 0")
+	f := &fileClient{h: h, cfg: cfg, ns: n, contact: c, media: m, mime: tc.mime}
+	f.open()
+	return f
+}
+
+func relayData(t *testing.T, mime string) []byte {
+	t.Helper()
+	switch mime {
+	case "audio/ogg":
+		// One complete Ogg page with an Opus identification packet.
+		page := make([]byte, 28+19)
+		copy(page, "OggS")
+		page[5], page[26], page[27] = 2, 1, 19
+		copy(page[28:], "OpusHead\x01\x01")
+		binary.LittleEndian.PutUint32(page[40:], 48000)
+		return page
+	case "video/mp4":
+		// A video handler, plus enough media bytes to cross a relay boundary.
+		box := func(typ string, payload []byte) []byte {
+			b := make([]byte, 8+len(payload))
+			binary.BigEndian.PutUint32(b, uint32(len(b)))
+			copy(b[4:], typ)
+			copy(b[8:], payload)
+			return b
+		}
+		ftyp := box("ftyp", []byte("isom\x00\x00\x00\x00isom"))
+		handler := make([]byte, 24)
+		copy(handler[8:], "vide")
+		moov := box("moov", box("trak", box("mdia", box("hdlr", handler))))
+		return bytes.Join([][]byte{ftyp, moov, box("mdat", bytes.Repeat([]byte{1}, 1500))}, nil)
+	}
 	pic := image.NewGray(image.Rect(0, 0, 96, 96))
 	var x uint32 = 2026
 	for i := range pic.Pix {
@@ -102,21 +154,14 @@ func mediaFixture(t *testing.T, group bool) *fileClient {
 		pic.Pix[i] = byte(x >> 24)
 	}
 	var buf bytes.Buffer
-	if group {
+	if mime == "image/jpeg" {
 		if err := jpeg.Encode(&buf, pic, nil); err != nil {
 			t.Fatal(err)
 		}
 	} else if err := png.Encode(&buf, pic); err != nil {
 		t.Fatal(err)
 	}
-	m := &fakeMedia{transport: transport{pic: []byte("avatar fixture")}, peer: id, data: buf.Bytes(), epoch: make(chan struct{}), fetchStarted: make(chan struct{})}
-	h.SetTransport(m)
-	n := dial(t, cfg.MSNPAddr)
-	n.login(h, cfg)
-	n.tx("CHG 5 NLN 0:0 0")
-	f := &fileClient{h: h, cfg: cfg, ns: n, contact: c, media: m}
-	f.open()
-	return f
+	return buf.Bytes()
 }
 func (c *fileClient) open() {
 	c.ns.tx("XFR 6 SB")
@@ -134,16 +179,15 @@ func (c *fileClient) open() {
 	c.expect("CAL 2 RINGING " + strings.SplitN(cookie, ".", 2)[0])
 	c.expect("JOI " + c.contact.Email + " " + display(c.contact) + " " + capabilities)
 }
-func (c *fileClient) image(id, caption string) {
+func (c *fileClient) incomingFile(id, caption string) {
 	c.Helper()
 	r := bridge.ReadTarget{OwnerID: fakeMediaOwner, ChatID: c.contact.ID, MessageID: id}
-	key, mime := id, "image/png"
+	key := id
 	if strings.HasSuffix(c.contact.ID, "@g.us") {
 		r.SenderID = "222@lid"
 		key = bridge.GroupMessageID(r.SenderID, id)
-		mime = "image/jpeg"
 	}
-	if err := c.h.IncomingImage(c.contact.ID, "", key, caption, time.Now(), r, []byte("fixture-reference"), int64(len(c.media.data)), mime); err != nil {
+	if err := c.h.IncomingImage(c.contact.ID, "", key, caption, time.Now(), r, []byte("fixture-reference"), int64(len(c.media.data)), c.mime); err != nil {
 		c.Fatal(err)
 	}
 }
@@ -245,7 +289,7 @@ func (c *fileClient) readOffer() (string, uint32) {
 			break
 		}
 	}
-	if string(utf16.Decode(u)) != name {
+	if string(utf16.Decode(u)) != name || !strings.HasSuffix(name, bridge.MediaExtension(c.mime)) {
 		c.Fatal("invalid UTF-16 offer name")
 	}
 	sid, err := strconv.ParseUint(fields["SessionID"], 10, 32)
@@ -272,10 +316,10 @@ func (c *fileClient) filePending() int {
 }
 
 func TestIncomingNativeFileRelay(t *testing.T) {
-	for _, group := range []bool{false, true} {
-		t.Run(map[bool]string{false: "DirectPNG", true: "JoinedGroupJPEG"}[group], func(t *testing.T) {
-			c := mediaFixture(t, group)
-			c.image("photo", "fixture caption")
+	for _, tc := range relayCases {
+		t.Run(tc.label, func(t *testing.T) {
+			c := mediaFixture(t, tc)
+			c.incomingFile("media", "fixture caption")
 			_, text := c.rx()
 			if string(text) != textHeaders+"fixture caption" {
 				t.Fatal("caption not delivered normally")
@@ -311,7 +355,9 @@ func TestIncomingNativeFileRelay(t *testing.T) {
 				t.Fatal("unrelated ACK consumed offer")
 			}
 			ack.ackUID--
-			if group {ack.app=2} // Some receivers echo the file application's footer.
+			if tc.group {
+				ack.app = 2 // Some receivers echo the file application's footer.
+			}
 			c.writePkt(ack)
 			c.barrier()
 			if c.filePending() != 0 || c.media.reads.Load() != 0 {
@@ -322,14 +368,14 @@ func TestIncomingNativeFileRelay(t *testing.T) {
 			if c.media.fetch.Load() != 1 || c.media.upload.Load() != 0 {
 				t.Fatal("replayed receipt started a transfer")
 			}
-			c.image("decline", "")
+			c.incomingFile("decline", "")
 			call, sid = c.readOffer()
 			c.response("603 Decline", call, sid)
 			c.barrier()
 			if c.filePending() != 0 || c.media.fetch.Load() != 1 || c.media.reads.Load() != 0 {
 				t.Fatal("decline downloaded or retained offer")
 			}
-			c.image("unavailable", "")
+			c.incomingFile("unavailable", "")
 			call, sid = c.readOffer()
 			c.media.fail.Store(true)
 			c.response("200 OK", call, sid)
@@ -385,18 +431,15 @@ func (c *fileClient) sendData(sid uint32, data []byte) packet {
 }
 
 func TestOutgoingNativeFileRelay(t *testing.T) {
-	for _, group := range []bool{false, true} {
-		t.Run(map[bool]string{false: "DirectPNG", true: "JoinedGroupJPEG"}[group], func(t *testing.T) {
-			c := mediaFixture(t, group)
-			name := "café 🌅.PNG"
-			if group {
-				name = "café 🌅.jpeg"
-			}
+	for _, tc := range relayCases {
+		t.Run(tc.label, func(t *testing.T) {
+			c := mediaFixture(t, tc)
+			name := tc.name
 			// Seed an unread, fully authenticated incoming message. Only the
-			// successful native photo send (not the accepted invite) is a reply.
+			// successful native file send (not the accepted invite) is a reply.
 			id := "read-after-send"
 			r := bridge.ReadTarget{OwnerID: fakeMediaOwner, ChatID: c.contact.ID, MessageID: id}
-			if group {
+			if tc.group {
 				r.SenderID = "444@lid"
 				id = bridge.GroupMessageID(r.SenderID, id)
 			}
@@ -466,8 +509,42 @@ func TestOutgoingNativeFileRelay(t *testing.T) {
 	}
 }
 
+func TestNativeMediaContextLimits(t *testing.T) {
+	c := mediaFixture(t, directPNG)
+	const sid = 231
+	for _, ext := range []string{".ogg", ".opus", ".mp3", ".m4a", ".aac", ".amr", ".mp4", ".3gp", ".3gpp"} {
+		name := "file" + ext
+		c.invite(newGUID(), name, 16<<20+1, sid, "603 Decline")
+		c.invite(newGUID(), name, 16<<20, sid, "200 OK")
+		c.writePkt(packet{session: sid, id: 32, flags: 0x40})
+		offer := bridge.ImageOffer{Name: name, Size: 16 << 20}
+		if encodeFileContext(offer) == "" {
+			t.Fatalf("refused full-size %s offer", ext)
+		}
+		offer.Size++
+		if encodeFileContext(offer) != "" {
+			t.Fatalf("offered oversized %s file", ext)
+		}
+	}
+	c.invite(newGUID(), "clip.mp4", ^uint64(0), sid, "603 Decline")
+	c.invite(newGUID(), "clip.mp4.exe", 16, sid, "603 Decline")
+}
+
+func TestNativeMediaTypeMismatch(t *testing.T) {
+	c := mediaFixture(t, directPNG)
+	video := relayData(t, "video/mp4")
+	for _, name := range []string{"audio.m4a", "video.3gp", "audio.ogg"} {
+		c.invite(newGUID(), name, uint64(len(video)), 98, "200 OK")
+		c.sendData(98, video)
+		c.expectAbort(98)
+	}
+	if c.media.upload.Load() != 0 {
+		t.Fatal("mislabeled media reached transport")
+	}
+}
+
 func TestNativeFileCancelAndBounds(t *testing.T) {
-	c := mediaFixture(t, false)
+	c := mediaFixture(t, directPNG)
 	const sid = 321
 	size := uint64(len(c.media.data))
 	for _, name := range []string{"bad.exe", `C:\folder\image.png`, "../image.png"} {
@@ -504,8 +581,8 @@ func TestNativeFileCancelAndBounds(t *testing.T) {
 }
 
 func TestNativeFileAcceptedDownloadCancel(t *testing.T) {
-	c := mediaFixture(t, false)
-	c.image("cancel", "")
+	c := mediaFixture(t, directPNG)
+	c.incomingFile("cancel", "")
 	call, sid := c.readOffer()
 	fields := fmt.Sprintf("SessionID: %d\r\n", sid)
 	accept := c.makeSLP("MSNSLP/1.0 200 OK", call, inviteType, fields, 1)
@@ -531,7 +608,7 @@ func TestNativeFileAcceptedDownloadCancel(t *testing.T) {
 }
 
 func TestNativeFileBoardIsolationAndCapacity(t *testing.T) {
-	c := mediaFixture(t, false)
+	c := mediaFixture(t, directPNG)
 	size := uint64(len(c.media.data))
 	var boards []*fileClient
 	for i := range 5 {
@@ -567,7 +644,7 @@ func TestNativeFileBoardIsolationAndCapacity(t *testing.T) {
 }
 
 func TestNativeFileGroupWriteRevoked(t *testing.T) {
-	c := mediaFixture(t, true)
+	c := mediaFixture(t, groupJPEG)
 	size := uint64(len(c.media.data))
 	c.invite(newGUID(), "fixture.jpg", size, 57, "200 OK")
 	if err := c.h.SetGroupState(c.contact.ID, bridge.GroupState{Subject: "Room", Writable: false}, true); err != nil {
@@ -579,7 +656,7 @@ func TestNativeFileGroupWriteRevoked(t *testing.T) {
 	if c.media.upload.Load() != 0 || c.media.reads.Load() != 0 {
 		t.Fatal("lost group permission during transfer but sent anyway")
 	}
-	c.image("read-only-incoming", "")
+	c.incomingFile("read-only-incoming", "")
 	call, sid := c.readOffer()
 	c.response("603 Decline", call, sid)
 	c.barrier()
@@ -589,10 +666,10 @@ func TestNativeFileGroupWriteRevoked(t *testing.T) {
 }
 
 func TestNativeFileLeftRoomCancelsOlderWindow(t *testing.T) {
-	c := mediaFixture(t, true)
+	c := mediaFixture(t, groupJPEG)
 	c.media.holdFetch.Store(true)
 	c.media.fetchCanceled = make(chan struct{})
-	c.image("older-window", "")
+	c.incomingFile("older-window", "")
 	call, sid := c.readOffer()
 	c.response("200 OK", call, sid)
 	select {
@@ -617,7 +694,7 @@ func TestNativeFileLeftRoomCancelsOlderWindow(t *testing.T) {
 }
 
 func TestNativeFileControlFragmentLimits(t *testing.T) {
-	c := mediaFixture(t, false)
+	c := mediaFixture(t, directPNG)
 	const sid = 147
 	fields := fmt.Sprintf("EUF-GUID: %s\r\nSessionID: %d\r\nAppID: 2\r\nContext: %s\r\n", fileGUID, sid, wireContext("photo.png", uint64(len(c.media.data)), 3, 638))
 	call := newGUID()

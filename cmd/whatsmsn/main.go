@@ -137,6 +137,7 @@ func run() error {
 	key := flag.String("key", "", "loopback TLS private key PEM")
 	provision := flag.Bool("init-tls", false, "create a non-CA loopback leaf and exit; does not change Windows trust")
 	noBrowser := flag.Bool("no-browser", false, "print the private pairing URL without opening it")
+	followMessenger := flag.Bool("follow-messenger", false, "read Messenger PID from launcher stdin and stop when it exits")
 	flag.Parse()
 	if err := os.MkdirAll(*dir, 0700); err != nil {
 		return err
@@ -166,6 +167,20 @@ func run() error {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM) // SIGTERM: Windows console close, logoff and shutdown
 	defer cancel()
+	if *followMessenger {
+		// The launcher starts Messenger only after this bridge is listening.
+		// EOF before the PID means startup failed. Never leave an orphan.
+		go func() {
+			defer cancel()
+			var pid int
+			if _, err := fmt.Fscan(os.Stdin, &pid); err != nil || pid <= 0 {
+				return
+			}
+			if client, err := os.FindProcess(pid); err == nil {
+				_, _ = client.Wait()
+			}
+		}()
+	}
 	ns, err := listen(*msnp)
 	if err != nil {
 		return err
