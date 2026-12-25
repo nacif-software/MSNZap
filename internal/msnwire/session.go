@@ -95,6 +95,7 @@ type session struct {
 	aliasBL    map[string]bool           // any blocked historic address blocks its canonical contact
 	visible    map[string]bridge.Contact // current native address book, keyed by email
 	nextRoster map[string]bridge.Contact // reuse both halves of the diff between bursts
+	rosterOrder []string // previous SOAP ranks, in ascending order
 	outside    map[string]bool           // known overflow, departed, or retired identities
 	seen       map[string]presence
 	photos     map[string]string
@@ -531,7 +532,7 @@ func (n *session) rebuildAliasBlocks() {
 }
 
 // applyRoster evicts before promoting so even a full client never needs
-// a spare slot. Sorting changes inside the window aren't address-book edits.
+// a spare slot. A rank-only change needs a book refresh, not ADL/RML.
 func (n *session) applyRoster(contacts []bridge.Contact, initial bool) bool {
 	previous := n.visible
 	if n.nextRoster == nil {
@@ -539,10 +540,18 @@ func (n *session) applyRoster(contacts []bridge.Contact, initial bool) bool {
 	}
 	n.visible, n.nextRoster = n.nextRoster, previous
 	clear(n.visible)
-	for _, c := range contacts {
-		n.visible[c.Email] = c
-	}
 	changed := false
+	for i, c := range contacts {
+		n.visible[c.Email] = c
+		if i == len(n.rosterOrder) {
+			n.rosterOrder = append(n.rosterOrder, c.Email)
+		} else if n.rosterOrder[i] != c.Email {
+			n.rosterOrder[i] = c.Email
+			changed = !initial
+		}
+	}
+	clear(n.rosterOrder[len(contacts):])
+	n.rosterOrder = n.rosterOrder[:len(contacts)]
 	for email, c := range previous {
 		if _, keep := n.visible[email]; !keep {
 			n.outside[email] = true

@@ -29,14 +29,24 @@ func TestCachedRosterPromotesNewActivityAtCapacity(t *testing.T) {
 			Contacts []struct {
 				ID string `xml:"contactId"`
 				Type string `xml:"contactInfo>contactType"`
+				Annotations []struct { Name, Value string } `xml:"contactInfo>annotations>Annotation"`
 				Deleted bool `xml:"fDeleted"`
 			} `xml:"Body>ABFindContactsPagedResponse>ABFindContactsPagedResult>Contacts>Contact"`
 		}
 		if r.Code != 200 { t.Fatalf("book failed: %d", r.Code) }
 		if err := xml.Unmarshal(r.Body.Bytes(), &doc); err != nil { t.Fatal(err) }
+		rank := 0
 		for _, c := range doc.Contacts {
 			if c.Type == "Me" { continue }
 			if c.Deleted { delete(cache, c.ID); continue }
+			rank++
+			var orders []string
+			for _, a := range c.Annotations {
+				if a.Name == "Live.Favorite.Order" { orders = append(orders, a.Value) }
+			}
+			if len(orders) != 1 || orders[0] != fmt.Sprint(rank) {
+				t.Fatalf("expected native sort rank %d, got %v", rank, orders)
+			}
 			if first == "" { first = c.ID }; last = c.ID
 			cache[c.ID] = true
 			if len(cache) > bridge.MessengerRosterLimit { t.Fatal("new contact inserted before space was available") }

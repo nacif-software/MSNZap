@@ -34,7 +34,8 @@ func (s *server) book(w http.ResponseWriter, op *node) {
 	method := op.name.Local
 	// Return a mergeable snapshot for both initial and incremental reads. WLM's
 	// existing local contact store must receive renamed contacts on reconnect.
-	stamp := time.Now().UTC().Format(time.RFC3339)
+	// Multiple rank changes can be delivered in the same second.
+	stamp := time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
 	contacts, excluded, err := s.h.MessengerBook()
 	if err != nil {
 		fault(w, soap11, "S:Server", "Address book unavailable")
@@ -68,12 +69,12 @@ func (s *server) book(w http.ResponseWriter, op *node) {
 			groups, cs, book = "Groups", "Contacts", "Ab"
 		}
 		fmt.Fprintf(&b, `<%s/><%s>`, groups, cs)
-		contact := func(c bridge.Contact, kind string) {
+		contact := func(c bridge.Contact, kind string, rank int) {
 			id := guid(c.Email)
 			fields := local[id]
 			name := esc(valueOr(fields, "displayName", c.Name))
 			fmt.Fprintf(&b, `<Contact><contactId>%s</contactId><contactInfo>`, id)
-			printAnnotations(&b, fields, kind == "Regular", c.Name)
+			printAnnotations(&b, fields, rank, c.Name)
 			fmt.Fprintf(&b, `<contactType>%s</contactType>`, kind)
 			printField(&b, "quickName", valueOr(fields, "quickName", c.Name))
 			if kind == "Regular" {
@@ -96,14 +97,14 @@ func (s *server) book(w http.ResponseWriter, op *node) {
 			}
 			fmt.Fprintf(&b, `</contactInfo><propertiesChanged/><fDeleted>false</fDeleted><lastChange>%s</lastChange></Contact>`, stamp)
 		}
-		contact(s.self(), "Me")
+		contact(s.self(), "Me", 0)
 		// Free slots before introducing promoted contacts. Omission is not a
 		// deletion for cached WLM stores, even on a full address book read.
 		for _, c := range excluded {
 			fmt.Fprintf(&b, `<Contact><contactId>%s</contactId><fDeleted>true</fDeleted><lastChange>%s</lastChange></Contact>`, guid(c.Email), stamp)
 		}
-		for _, c := range contacts {
-			contact(c, "Regular")
+		for i, c := range contacts {
+			contact(c, "Regular", i+1)
 		}
 		fmt.Fprintf(&b, `</%s><CircleResult><CircleTicket/></CircleResult><%s><abId>%s</abId><abInfo><ownerPuid>0</ownerPuid><OwnerCID>%d</OwnerCID><ownerEmail>%s</ownerEmail><fDefault>true</fDefault><AddressBookType>Individual</AddressBookType><MessengerApplicationServiceCreated>true</MessengerApplicationServiceCreated></abInfo><lastChange>%s</lastChange><DynamicItemLastChanged>%s</DynamicItemLastChanged><RecentActivityItemLastChanged>%s</RecentActivityItemLastChanged><createDate>%s</createDate><propertiesChanged/></%s>`, cs, book, defaultBook, CID(s.cfg.Email), esc(s.cfg.Email), stamp, stamp, stamp, stamp, book)
 	}

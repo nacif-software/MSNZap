@@ -9,6 +9,32 @@ import (
 	"whatsmsn/internal/bridge"
 )
 
+func TestRankOnlyChangeRefreshesBook(t *testing.T) {
+	h, cfg := fixture(t)
+	const a, z = "101@s.whatsapp.net", "202@s.whatsapp.net"
+	h.Upsert(a, "Alpha")
+	h.Upsert(z, "Zulu")
+	n := dial(t, cfg.MSNPAddr)
+	n.login(h, cfg)
+	n.tx("CHG 6 NLN 0:0 0")
+	n.tx("PNG")
+	for {
+		if line, _ := n.rx(); line == "QNG 45" {
+			break
+		}
+	}
+	// Same offline contacts, names and subscriptions. Only their order changes.
+	for i, id := range []string{z, a} {
+		entry := bridge.HistoryEntry{MessageID: fmt.Sprint(i), Timestamp: time.Unix(1000+int64(i), 0), Outbound: i == 1, Text: "history"}
+		if err := h.Import(id, "", []bridge.HistoryEntry{entry}); err != nil {
+			t.Fatal(err)
+		}
+		if line, _ := n.rx(); !strings.HasPrefix(line, "NOT ") {
+			t.Fatalf("rank change should refresh the book without subscription churn: %s", line)
+		}
+	}
+}
+
 func TestOfflineIncomingRotatesFullNativeRoster(t *testing.T) {
 	h, cfg := fixture(t)
 	// One database transaction seeds the capacity boundary. Keep all but

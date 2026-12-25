@@ -70,6 +70,44 @@ function Sync-Autostart {
     }
 }
 
+# Keep the registered installation and its hash checks intact. Only the
+# launcher's per-user copy uses the numeric order supplied by the bridge.
+function Get-RankedMessenger ([string]$Exe, [string]$DataRoot) {
+    $source = [IO.Path]::GetDirectoryName($Exe)
+    $dll = Join-Path $source 'uxcontacts.dll'
+    $bytes = [IO.File]::ReadAllBytes($dll)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $hash = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '') }
+    finally { $sha.Dispose() }
+    if ($hash -ne '9379A15CCCA83AF41FBF6CA1CB409EF62063B053C4B38E750E971621549435EB') {
+        throw 'Unsupported uxcontacts.dll. Restore the English Escargot WLM 14.0.8117.0416 installation.'
+    }
+
+    # uxcontacts.dll 14.0.8117.0416: use CompareFavoriteListItems (RVA
+    # 30C8E) in place of CompareContactListItems (30B73). Both take two
+    # IListItem**. Keep the qsort pointer relocation and relative CALL intact.
+    # Bulk sort: PUSH 70C30C8E. CAbListItem::Compare: CALL rel32 FFFF6735.
+    $bytes[0x20C64] = 0x8E
+    $bytes[0x20C65] = 0x0C
+    $bytes[0x39955] = 0x35
+    $bytes[0x39956] = 0x67
+
+    $dest = Join-Path $DataRoot 'RankedMessenger'
+    $null = [IO.Directory]::CreateDirectory($dest)
+    foreach ($file in [IO.Directory]::EnumerateFiles($source)) {
+        $name = [IO.Path]::GetFileName($file)
+        if ($name -eq 'uxcontacts.dll') { continue }
+        if ($name -notin @('msnmsgr.exe', 'msnmsgr.exe-escargot.ini') -and
+            [IO.Path]::GetExtension($file) -notin @('.dll','.mct','.thm','.wma','.xml')) { continue }
+        $target = Join-Path $dest $name
+        if (![IO.File]::Exists($target) -or (Get-FileHash -LiteralPath $file).Hash -ne (Get-FileHash -LiteralPath $target).Hash) {
+            [IO.File]::Copy($file, $target, $true)
+        }
+    }
+    [IO.File]::WriteAllBytes((Join-Path $dest 'uxcontacts.dll'), $bytes)
+    return (Join-Path $dest 'msnmsgr.exe')
+}
+
 function Invoke-WhatsMSN {
     $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
     if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
@@ -99,7 +137,8 @@ function Invoke-WhatsMSN {
                 return
             }
             Say 'A ponte ja esta rodando; abrindo o Messenger...' 'The bridge is already running; opening Messenger...' Green
-            Start-Process -FilePath $components[0] -WorkingDirectory ([IO.Path]::GetDirectoryName($components[0]))
+            $client = Get-RankedMessenger $components[0] $dataDir
+            Start-Process -FilePath $client -WorkingDirectory ([IO.Path]::GetDirectoryName($client))
             return
         }
         $open = @(Get-Process -Name msnmsgr,wlcomm -ErrorAction SilentlyContinue | Where-Object SessionId -eq $session)
@@ -113,6 +152,7 @@ function Invoke-WhatsMSN {
         }
     }
     try { Assert-WlmClosed } catch { Stop-With $_.Exception.Message 'Feche o Messenger (inclusive o icone perto do relogio) e abra o MSNZap de novo.' }
+    $client = Get-RankedMessenger $components[0] $dataDir
     $certPath = Join-Path $dataDir 'loopback-cert.pem'
     $keyPath = Join-Path $dataDir 'loopback-key.pem'
     if (![IO.File]::Exists($certPath) -or ![IO.File]::Exists($keyPath)) {
@@ -178,7 +218,7 @@ function Invoke-WhatsMSN {
                 if ($tls.RemoteCertificate.GetRawCertDataString() -cne $expected.GetRawCertDataString()) { throw 'Unexpected certificate on the local HTTPS listener.' }
             } finally { $tls.Dispose() }
         } finally { $tcp.Dispose() }
-        $messenger = Start-Process -FilePath $components[0] -WorkingDirectory ([IO.Path]::GetDirectoryName($components[0])) -PassThru
+        $messenger = Start-Process -FilePath $client -WorkingDirectory ([IO.Path]::GetDirectoryName($client)) -PassThru
         if ($Launcher) {
             $process.StandardInput.WriteLine($messenger.Id)
             $process.StandardInput.Close()

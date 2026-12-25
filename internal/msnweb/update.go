@@ -208,14 +208,17 @@ func valueOr(fields map[string]string, key, otherwise string) string {
 	}
 	return otherwise
 }
-func printAnnotations(b *strings.Builder, f map[string]string, regular bool, baseName string) {
+// WLM reads this numeric property independently of the isFavorite flag.
+const orderAnnotation = "Live.Favorite.Order"
+
+func printAnnotations(b *strings.Builder, f map[string]string, rank int, baseName string) {
 	var keys []string
 	for k := range f {
-		if strings.HasPrefix(k, "anno:") {
+		if strings.HasPrefix(k, "anno:") && !(rank > 0 && k == "anno:"+orderAnnotation) {
 			keys = append(keys, k)
 		}
 	}
-	if _, exists := f["anno:AB.NickName"]; regular && !exists {
+	if _, exists := f["anno:AB.NickName"]; rank > 0 && !exists {
 		keys = append(keys, "anno:AB.NickName")
 	}
 	if len(keys) == 0 {
@@ -223,6 +226,9 @@ func printAnnotations(b *strings.Builder, f map[string]string, regular bool, bas
 	}
 	sort.Strings(keys)
 	b.WriteString("<annotations>")
+	if rank > 0 {
+		fmt.Fprintf(b, "<Annotation><Name>%s</Name><Value>%d</Value></Annotation>", orderAnnotation, rank)
+	}
 	for _, k := range keys {
 		v := valueOr(f, k, baseName)
 		fmt.Fprintf(b, "<Annotation><Name>%s</Name><Value>%s</Value></Annotation>", esc(strings.TrimPrefix(k, "anno:")), esc(v))
