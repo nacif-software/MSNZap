@@ -324,7 +324,10 @@ func (c *Client) SendImage(ctx context.Context, id string, data []byte) error {
 	if now, err := c.startImage(id, true); err != nil || now != g || ctx.Err() != nil {
 		return errImage
 	}
-	sent, err := c.groupConn.SendMessage(ctx, g.peer, msg, whatsmeow.SendRequestExtra{CheckPermissions: g.peer.Server == types.GroupServer})
+	req := c.localSend()
+	defer c.localSends.Delete(req.ID)
+	req.CheckPermissions = g.peer.Server == types.GroupServer
+	sent, err := c.groupConn.SendMessage(ctx, g.peer, msg, req)
 	if err != nil || sent.ID == "" || sent.Timestamp.IsZero() {
 		return errImage
 	}

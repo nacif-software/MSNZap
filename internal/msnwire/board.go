@@ -228,7 +228,8 @@ func (b *board) payload(data []byte) error {
 
 const textHeaders = "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n"
 
-func (b *board) incoming(text string) error {
+func (b *board) sendText(sender, name, text string) error {
+	header := "MSG " + sender + " " + name
 	// 1664-byte switchboard payload limit. Older clients handle a series of
 	// ordinary messages; never cut a UTF-8 code point between frames.
 	for {
@@ -239,7 +240,7 @@ func (b *board) incoming(text string) error {
 		if n == 0 && len(text) > 0 {
 			return errFrame
 		}
-		if err := b.payload([]byte(textHeaders + text[:n])); err != nil {
+		if err := b.send(header, []byte(textHeaders+text[:n])); err != nil {
 			return err
 		}
 		text = text[n:]

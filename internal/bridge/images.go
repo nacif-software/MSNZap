@@ -64,7 +64,9 @@ func (h *Hub) IncomingImage(id, name, mid, text string, stamp time.Time, target 
 	if stamp.After(now) {
 		expires = now.Add(offerLifetime)
 	}
-	return h.ingest(id, name, []HistoryEntry{{MessageID: mid, Text: text, Timestamp: stamp}}, &target, &incomingImage{ref, size, mime, expires.Unix()})
+	return h.ingest(id, name, []HistoryEntry{{MessageID: mid, Text: text, Timestamp: stamp}}, &liveMessage{
+		target: target, image: &incomingImage{ref, size, mime, expires.Unix()},
+	})
 }
 
 func storeImage(tx *sql.Tx, peer, owner string, img *incomingImage) error {

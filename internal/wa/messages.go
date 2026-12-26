@@ -223,6 +223,12 @@ func (c *Client) message(ctx context.Context, e *events.Message) bool {
 	if text != "" && target.OwnerID != "" {
 		return c.primary.IncomingWithReadTarget(id, name, mid, text, i.Timestamp, target) == nil
 	}
+	if i.IsFromMe && text != "" && c.primary != nil && e.SourceWebMsg == nil && e.UnavailableRequestID == "" &&
+		!c.owner.IsEmpty() && c.owner == c.wa.Store.GetJID() {
+		if _, local := c.localSends.Load(i.ID); !local {
+			return c.primary.LinkedMessage(id, name, mid, text, i.Timestamp) == nil
+		}
+	}
 	if i.IsFromMe || text == "" {
 		return c.sink.Import(id, name, []bridge.HistoryEntry{{MessageID: mid, Text: text, Timestamp: i.Timestamp, Outbound: i.IsFromMe}}) == nil
 	}

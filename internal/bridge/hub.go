@@ -46,6 +46,7 @@ type Sink interface {
 	InvalidateGroupWrites() error
 	Upsert(id, name string)
 	Import(id, name string, entries []HistoryEntry) error
+	LinkedMessage(id, name, messageID, text string, timestamp time.Time) error
 	HistoryAnchor(id string) (HistoryEntry, error)
 	Incoming(id, name, messageID, text string, timestamp time.Time) error
 	IncomingWithReadTarget(id, name, messageID, text string, timestamp time.Time, target ReadTarget) error
@@ -238,14 +239,25 @@ func (h *Hub) ByEmail(email string) (Contact, bool) {
 }
 func (h *Hub) Upsert(id, name string) { _ = h.Import(id, name, nil) }
 func (h *Hub) Import(id, name string, entries []HistoryEntry) error {
-	return h.ingest(id, name, entries, nil, nil)
+	return h.ingest(id, name, entries, nil)
+}
+
+type liveMessage struct {
+	target ReadTarget
+	image  *incomingImage
+}
+
+// LinkedMessage mirrors a live send from another device, never a history
+// import or a local send receipt. It must not create inbox or read work.
+func (h *Hub) LinkedMessage(id, name, mid, text string, t time.Time) error {
+	return h.ingest(id, name, []HistoryEntry{{MessageID: mid, Text: text, Timestamp: t, Outbound: true}}, &liveMessage{})
 }
 func (h *Hub) Incoming(id, name, mid, text string, t time.Time) error {
 	return h.IncomingWithReadTarget(id, name, mid, text, t, ReadTarget{})
 }
 
 func (h *Hub) IncomingWithReadTarget(id, name, mid, text string, t time.Time, target ReadTarget) error {
-	return h.ingest(id, name, []HistoryEntry{{MessageID: mid, Text: text, Timestamp: t}}, &target, nil)
+	return h.ingest(id, name, []HistoryEntry{{MessageID: mid, Text: text, Timestamp: t}}, &liveMessage{target: target})
 }
 func (h *Hub) PictureChanged(id string) {
 	h.contactEvent("picture", id, nil)
@@ -270,7 +282,7 @@ func (h *Hub) contactEvent(kind, id string, picture []byte) {
 	}
 	h.publish(Event{Kind: kind, Contact: c, Picture: picture})
 }
-func (h *Hub) ingest(id, name string, entries []HistoryEntry, live *ReadTarget, img *incomingImage) (result error) {
+func (h *Hub) ingest(id, name string, entries []HistoryEntry, live *liveMessage) (result error) {
 	source := id
 	if id == "" {
 		return errors.New("missing contact ID")
@@ -329,15 +341,19 @@ func (h *Hub) ingest(id, name string, entries []HistoryEntry, live *ReadTarget, 
 	}
 	var added bool
 	var deliveryID string
-	if live != nil && inserted {
-		if err := storeReadTarget(tx, id, source, entries[0].MessageID, *live); err != nil {
+	fresh := live != nil && inserted
+	inbound := fresh && !entries[0].Outbound
+	if inbound {
+		if err := storeReadTarget(tx, id, source, entries[0].MessageID, live.target); err != nil {
 			return err
 		}
-		if img != nil {
-			if err:=storeImage(tx,id,live.OwnerID,img);err!=nil{return err}
+		if live.image != nil {
+			if err := storeImage(tx, id, live.target.OwnerID, live.image); err != nil {
+				return err
+			}
 		}
 	}
-	if live != nil && inserted && entries[0].Text != "" {
+	if inbound && entries[0].Text != "" {
 		deliveryID = entries[0].MessageID
 		if group {
 			// messages.mid predates groups and is globally unique. Distinguish
@@ -361,8 +377,14 @@ func (h *Hub) ingest(id, name string, entries []HistoryEntry, live *ReadTarget, 
 		h.publish(Event{Kind: "contact", Contact: c})
 		h.schedule()
 	}
-	if img != nil && inserted && !changed {h.schedule()}
-	if added || img != nil && inserted {
+	imageAdded := inbound && live.image != nil
+	if imageAdded && !changed {
+		h.schedule()
+	}
+	if fresh && entries[0].Outbound && entries[0].Text != "" {
+		m := entries[0]
+		h.publish(Event{Kind: "linkedMessage", Contact: c, MessageID: m.MessageID, Text: m.Text, Sent: m.Timestamp})
+	} else if added || imageAdded {
 		h.publish(Event{Kind: "message", Contact: c, MessageID: deliveryID, Text: entries[0].Text})
 	} else if inserted && !changed {
 		h.publish(Event{Kind: "rosterActivity"})

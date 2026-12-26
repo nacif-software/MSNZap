@@ -218,7 +218,10 @@ func (c *Client) sendGroup(ctx context.Context, j types.JID, text string) error 
 	ctx, cancel := withGrant(ctx, grant)
 	defer cancel()
 	if err := ctx.Err(); err != nil { return err }
-	sent, err := c.groupConn.SendMessage(ctx, j, &waE2E.Message{Conversation: &text}, whatsmeow.SendRequestExtra{CheckPermissions: true})
+	req := c.localSend()
+	defer c.localSends.Delete(req.ID)
+	req.CheckPermissions = true
+	sent, err := c.groupConn.SendMessage(ctx, j, &waE2E.Message{Conversation: &text}, req)
 	if err != nil { return err }
 	c.eventsMu.Lock()
 	defer c.eventsMu.Unlock()

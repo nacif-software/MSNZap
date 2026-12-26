@@ -70,18 +70,23 @@ function Sync-Autostart {
     }
 }
 
-# Keep the registered installation and its hash checks intact. Only the
-# launcher's per-user copy uses the numeric order supplied by the bridge.
-function Get-RankedMessenger ([string]$Exe, [string]$DataRoot) {
-    $source = [IO.Path]::GetDirectoryName($Exe)
-    $dll = Join-Path $source 'uxcontacts.dll'
-    $bytes = [IO.File]::ReadAllBytes($dll)
+function Read-VerifiedMessengerFile ([string]$Path, [string]$ExpectedHash) {
+    $bytes = [IO.File]::ReadAllBytes($Path)
     $sha = [Security.Cryptography.SHA256]::Create()
     try { $hash = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '') }
     finally { $sha.Dispose() }
-    if ($hash -ne '9379A15CCCA83AF41FBF6CA1CB409EF62063B053C4B38E750E971621549435EB') {
-        throw 'Unsupported uxcontacts.dll. Restore the English Escargot WLM 14.0.8117.0416 installation.'
+    if ($hash -ne $ExpectedHash) {
+        throw "Unsupported $([IO.Path]::GetFileName($Path)). Restore the English Escargot WLM 14.0.8117.0416 installation."
     }
+    return ,$bytes
+}
+
+# Keep the registered installation and its hash checks intact. Only the
+# launcher's per-user copy uses the numeric order and name-only captions.
+function Get-RankedMessenger ([string]$Exe, [string]$DataRoot) {
+    $source = [IO.Path]::GetDirectoryName($Exe)
+    $dll = Join-Path $source 'uxcontacts.dll'
+    $bytes = Read-VerifiedMessengerFile $dll '9379A15CCCA83AF41FBF6CA1CB409EF62063B053C4B38E750E971621549435EB'
 
     # uxcontacts.dll 14.0.8117.0416: use CompareFavoriteListItems (RVA
     # 30C8E) in place of CompareContactListItems (30B73). Both take two
@@ -92,12 +97,18 @@ function Get-RankedMessenger ([string]$Exe, [string]$DataRoot) {
     $bytes[0x39955] = 0x35
     $bytes[0x39956] = 0x67
 
+    # In the private EXE take the existing "no address" branch at RVA
+    # 1C0412 (JLE -> JMP to 1C0426). Leave resource 323 unchanged: a
+    # name-only format can return zero before the name has loaded, which
+    # WLM treats as a fatal allocation failure.
+    $client = Read-VerifiedMessengerFile $Exe '59867C3CD9B1A8A4D241B2584A0F4B532BE44100B6AC55AE28B7310C4695D0F9'
+    $client[0x1BF812] = 0xEB
     $dest = Join-Path $DataRoot 'RankedMessenger'
     $null = [IO.Directory]::CreateDirectory($dest)
     foreach ($file in [IO.Directory]::EnumerateFiles($source)) {
         $name = [IO.Path]::GetFileName($file)
         if ($name -eq 'uxcontacts.dll') { continue }
-        if ($name -notin @('msnmsgr.exe', 'msnmsgr.exe-escargot.ini') -and
+        if ($name -ne 'msnmsgr.exe-escargot.ini' -and
             [IO.Path]::GetExtension($file) -notin @('.dll','.mct','.thm','.wma','.xml')) { continue }
         $target = Join-Path $dest $name
         if (![IO.File]::Exists($target) -or (Get-FileHash -LiteralPath $file).Hash -ne (Get-FileHash -LiteralPath $target).Hash) {
@@ -105,7 +116,9 @@ function Get-RankedMessenger ([string]$Exe, [string]$DataRoot) {
         }
     }
     [IO.File]::WriteAllBytes((Join-Path $dest 'uxcontacts.dll'), $bytes)
-    return (Join-Path $dest 'msnmsgr.exe')
+    $path = Join-Path $dest 'msnmsgr.exe'
+    [IO.File]::WriteAllBytes($path, $client)
+    return $path
 }
 
 function Invoke-WhatsMSN {

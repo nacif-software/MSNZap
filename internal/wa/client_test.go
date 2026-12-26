@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waAdv"
 	"go.mau.fi/whatsmeow/proto/waCommon"
 	"go.mau.fi/whatsmeow/proto/waE2E"
@@ -151,6 +152,52 @@ func TestFailedEnqueueWithholdsACK(t *testing.T) {
 	h.Close()
 	if c.handle(context.Background(), event("12@lid", "ABC", "lost?", time.Now())) {
 		t.Fatal("acknowledged a text that was not stored")
+	}
+}
+
+func TestPhoneSendsMirrorOnceWithoutLocalEchoes(t *testing.T) {
+	c, h, _ := openTest(t)
+	saveTestDevice(t, c)
+	room := fixtureRoom("8002", "Team")
+	connectRooms(t, c, room)
+	ch, cancel := h.Subscribe()
+	now := time.Now()
+	self := c.wa.Store.GetJID()
+	send := func(e *events.Message) {
+		t.Helper()
+		e.Info.IsFromMe = true
+		e.Info.Sender = self
+		if !c.handle(t.Context(), e) {
+			t.Fatal("linked device event rejected")
+		}
+	}
+	const dm = "321@s.whatsapp.net"
+	req := c.localSend()
+	send(event(dm, req.ID, "MSN first", now))
+	c.localSends.Delete(req.ID)
+	send(event(dm, req.ID, "MSN first", now))
+	if err := c.confirmedSend(dm, "MSN second", whatsmeow.SendResponse{ID: "acked", Timestamp: now}); err != nil {
+		t.Fatal(err)
+	}
+	send(event(dm, "acked", "MSN second", now))
+	for range 2 {
+		reply := event("32@lid", "phone", "from phone", now)
+		reply.Info.RecipientAlt = parse(dm)
+		send(reply)
+		send(groupEvent(room.JID, self, "phone", "", "from group", now, true))
+	}
+	private := event(dm, "private", "hidden", now)
+	private.IsViewOnce = true
+	send(private)
+	cancel()
+	var got []string
+	for e := range ch {
+		if e.Kind == "linkedMessage" {
+			got = append(got, e.Contact.ID+":"+e.Text)
+		}
+	}
+	if len(got) != 2 || got[0] != dm+":from phone" || got[1] != room.JID.String()+":from group" || len(h.Pending()) != 0 {
+		t.Fatalf("unexpected mirrors or inbox work: %v", got)
 	}
 }
 

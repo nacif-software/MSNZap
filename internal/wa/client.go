@@ -55,6 +55,7 @@ type Client struct {
 
 	// Serialize a logout against imports which are dispatched on separate goroutines.
 	eventsMu  sync.Mutex
+	localSends sync.Map // WhatsApp IDs in flight until the local receipt is archived
 	loggedOut bool
 	// Independent of message processing: starting recovery must not wait for
 	// a potentially large history import on the primary client.
@@ -278,6 +279,14 @@ func (c *Client) handle(ctx context.Context, evt any) bool {
 	return true
 }
 
+// A linked-device echo can arrive before SendMessage returns its receipt.
+// After the receipt commits, the history key suppresses any later echo.
+func (c *Client) localSend() whatsmeow.SendRequestExtra {
+	id := c.wa.GenerateMessageID()
+	c.localSends.Store(id, struct{}{})
+	return whatsmeow.SendRequestExtra{ID: id}
+}
+
 func (c *Client) Send(ctx context.Context, id, text string) error {
 	if text == "" {
 		return errors.New("empty WhatsApp message")
@@ -289,7 +298,9 @@ func (c *Client) Send(ctx context.Context, id, text string) error {
 	if err != nil {
 		return err
 	}
-	sent, err := c.wa.SendMessage(ctx, jid, &waE2E.Message{Conversation: &text})
+	req := c.localSend()
+	defer c.localSends.Delete(req.ID)
+	sent, err := c.wa.SendMessage(ctx, jid, &waE2E.Message{Conversation: &text}, req)
 	if err != nil {
 		return err
 	}

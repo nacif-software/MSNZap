@@ -19,6 +19,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"whatsmsn/internal/bridge"
 	"whatsmsn/internal/msnweb"
@@ -320,6 +321,41 @@ func TestNotificationAndSwitchboardConversation(t *testing.T) {
 	_, data = out.rx()
 	if string(data) != textHeaders+"after join" {
 		t.Fatal("live message routed incorrectly")
+	}
+
+	// Only live sends to the joined peer should arrive, under the owner
+	// handle. The final message fences out retransmissions and imports.
+	now := time.Now()
+	if err := h.LinkedMessage("999@s.whatsapp.net", "Closed", "other", "not this chat", now); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Import(peerID, "", []bridge.HistoryEntry{{MessageID: "older", Outbound: true, Text: "history", Timestamp: now.Add(-time.Hour)}}); err != nil {
+		t.Fatal(err)
+	}
+	long := strings.Repeat("á", 1000)
+	for range 2 {
+		if err := h.LinkedMessage(peerID, "", "mobile", long, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := h.LinkedMessage(peerID, "", "next", "next phone message", now); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{long, "next phone message"} {
+		var got strings.Builder
+		for got.Len() < len(want) {
+			line, data := out.rx()
+			if !strings.HasPrefix(line, "MSG "+cfg.Email+" WhatsMSN ") || len(data) > 1664 || !bytes.HasPrefix(data, []byte(textHeaders)) || !utf8.Valid(data) {
+				t.Fatalf("invalid own-message frame: %s", line)
+			}
+			got.Write(data[len(textHeaders):])
+		}
+		if got.String() != want {
+			t.Fatalf("wrong mirror: %q", got.String())
+		}
+	}
+	if len(h.Pending()) != 0 || len(tr.sent) != 0 {
+		t.Fatal("phone message queued for delivery or sent back to WhatsApp")
 	}
 }
 

@@ -252,7 +252,19 @@ func (n *session) run() {
 				continue
 			}
 			switch e.Kind {
-			case "contact", "message", "image", "groupLeft", "groupsChanged", "rosterActivity":
+			case "contact", "message", "image", "linkedMessage", "groupLeft", "groupsChanged", "rosterActivity":
+				if e.Kind == "linkedMessage" && n.listFlags(e.Contact.Email)&4 == 0 {
+					// The owner's bare handle already joined this switchboard.
+					// Never ring a closed chat or enqueue a send back to WhatsApp.
+					n.mu.Lock()
+					b := n.boards[e.Contact.ID]
+					n.mu.Unlock()
+					if b != nil {
+						if err := b.sendText(n.cfg.Email, "WhatsMSN", e.Text); err != nil {
+							b.Close()
+						}
+					}
+				}
 				if reconcile == nil {
 					reconcile = time.After(100 * time.Millisecond)
 				}
@@ -772,7 +784,7 @@ func (n *session) deliver() {
 			}
 		}
 		if b != nil {
-			if b.incoming(e.Text) == nil {
+			if b.sendText(b.peer.Email, display(b.peer), e.Text) == nil {
 				n.hub.Delivered(e.MessageID)
 			}
 			continue
