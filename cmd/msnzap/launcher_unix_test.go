@@ -1,3 +1,5 @@
+//go:build darwin || linux
+
 package main
 
 import (
@@ -10,12 +12,15 @@ import (
 	"encoding/pem"
 	"errors"
 	"io"
+	"log"
 	"math/big"
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -165,5 +170,85 @@ func TestRankedCopyLeavesTheInstallationAlone(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(target, name)); (err == nil) != want {
 			t.Errorf("%s copied: %v, want %v", name, !want, want)
 		}
+	}
+}
+
+func TestStepCommandKeepsPlatformOverrides(t *testing.T) {
+	t.Setenv("WINEDLLOVERRIDES", "") // restored on cleanup
+	os.Unsetenv("WINEDLLOVERRIDES")
+	old := dllOverrides
+	defer func() { dllOverrides = old }()
+	dllOverrides = func() []string { return []string{"x=d"} }
+
+	cmd := app{prefix: t.TempDir(), support: t.TempDir()}.stepCommand(t.Context(), "wineboot")
+	var got []string
+	for _, entry := range cmd.Env {
+		if value, ok := strings.CutPrefix(entry, "WINEDLLOVERRIDES="); ok {
+			got = append(got, value)
+		}
+	}
+	if len(got) != 1 || got[0] != "x=d;mscoree=;mshtml=" {
+		t.Errorf("WINEDLLOVERRIDES entries: %q", got)
+	}
+}
+
+func TestWatchNote(t *testing.T) {
+	var cancelled atomic.Bool
+	cancel := func() { cancelled.Store(true) }
+
+	stop, err := watchNote(nil, cancel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop()
+	if cancelled.Load() {
+		t.Error("a missing note cancelled the setup")
+	}
+
+	called := make(chan struct{})
+	answered := exec.Command("true")
+	stop, err = watchNote(answered, func() { cancel(); close(called) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-called:
+	case <-time.After(5 * time.Second):
+		t.Fatal("an answered note did not cancel the setup")
+	}
+	stop()
+	if !cancelled.Load() {
+		t.Error("an answered note did not cancel the setup")
+	}
+
+	cancelled.Store(false)
+	open := exec.Command("sleep", "30")
+	if stop, err = watchNote(open, cancel); err != nil {
+		t.Fatal(err)
+	}
+	stop()
+	if cancelled.Load() {
+		t.Error("closing the note cancelled the setup")
+	}
+}
+
+func TestProxyLogsRefusedHosts(t *testing.T) {
+	var logs bytes.Buffer
+	log.SetOutput(&logs)
+	defer log.SetOutput(os.Stderr)
+
+	client, inside := net.Pipe()
+	defer client.Close()
+	go proxy(inside)
+	go io.WriteString(client, "GET http://example.com/ HTTP/1.1\r\nHost: example.com\r\n\r\n")
+	response, err := http.ReadResponse(bufio.NewReader(client), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.StatusCode != 403 {
+		t.Errorf("status %d", response.StatusCode)
+	}
+	if !strings.Contains(logs.String(), "proxy: refused example.com:80") {
+		t.Errorf("log: %q", logs.String())
 	}
 }

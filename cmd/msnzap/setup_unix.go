@@ -1,3 +1,5 @@
+//go:build darwin || linux
+
 package main
 
 import (
@@ -11,6 +13,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -66,23 +69,13 @@ func (a app) setup(ctx context.Context) (err error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancel()
-	note := a.dialog(`display dialog (item 1 of argv) with title "MSNZap" buttons {"Cancelar / Cancel"} with icon POSIX file (item 2 of argv)`,
-		"Preparando o MSNZap pela primeira vez. Isso leva alguns minutos e baixa 50 MB. O Messenger abre sozinho no final.\n\n"+
-			"Setting up MSNZap for the first time. This takes a few minutes and downloads 50 MB. Messenger opens by itself when it is ready.")
-	if err := note.Start(); err != nil {
+	stop, err := watchNote(a.setupNote("Preparando o MSNZap pela primeira vez. Isso leva alguns minutos e baixa 50 MB. O Messenger abre sozinho no final.\n\n"+
+		"Setting up MSNZap for the first time. This takes a few minutes and downloads 50 MB. Messenger opens by itself when it is ready."), cancel)
+	if err != nil {
 		return err
 	}
-	closed := make(chan struct{})
-	go func() {
-		defer close(closed)
-		if note.Wait() == nil { // the button; a failed or ended dialog changes nothing
-			log.Print("Setup cancelled")
-			cancel()
-		}
-	}()
 	defer func() {
-		_ = note.Process.Kill()
-		<-closed
+		stop()
 		if errors.Is(ctx.Err(), context.Canceled) && err != nil {
 			err = context.Canceled
 		}
@@ -146,12 +139,40 @@ func (a app) setup(ctx context.Context) (err error) {
 	return os.Rename(a.prefix, final)
 }
 
-// step runs one Windows program of the setup and waits for everything it started.
-func (a app) step(ctx context.Context, args ...string) error {
+// watchNote runs the setup dialog and calls cancel when the user answers it. The
+// returned stop closes the dialog. A nil note does nothing.
+func watchNote(note *exec.Cmd, cancel func()) (stop func(), err error) {
+	if note == nil {
+		return func() {}, nil
+	}
+	if err := note.Start(); err != nil {
+		return nil, err
+	}
+	closed := make(chan struct{})
+	go func() {
+		defer close(closed)
+		if note.Wait() == nil { // the button; a failed or ended dialog changes nothing
+			log.Print("Setup cancelled")
+			cancel()
+		}
+	}()
+	return func() {
+		_ = note.Process.Kill()
+		<-closed
+	}, nil
+}
+
+// stepCommand prepares one Windows program of the setup.
+func (a app) stepCommand(ctx context.Context, args ...string) *exec.Cmd {
 	cmd := a.wine(ctx, args...)
 	cmd.Dir = a.support
-	cmd.Env = append(cmd.Env, "WINEDLLOVERRIDES=mscoree=;mshtml=") // no offers to install Mono and Gecko
-	if err := cmd.Run(); err != nil {
+	cmd.Env = a.env("mscoree=", "mshtml=") // no offers to install Mono and Gecko
+	return cmd
+}
+
+// step runs one Windows program of the setup and waits for everything it started.
+func (a app) step(ctx context.Context, args ...string) error {
+	if err := a.stepCommand(ctx, args...).Run(); err != nil {
 		return fmt.Errorf("%s: %w", filepath.Base(args[0]), err)
 	}
 	return a.tool(ctx, "wineserver", "-w").Run()
