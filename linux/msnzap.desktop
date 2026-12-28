@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=MSNZap
+Comment=Windows Live Messenger 2009 over WhatsApp
+Exec=@EXEC@
+Icon=msnzap
+Terminal=false
+Categories=Network;InstantMessaging;Chat;
+StartupWMClass=msnmsgr.exe

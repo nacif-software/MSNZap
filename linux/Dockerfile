@@ -26,3 +26,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
  && sed -i 's/^# *\(en_US.UTF-8\)/\1/' /etc/locale.gen && locale-gen \
  && rm -rf /var/lib/apt/lists/*
 ENV LANG=en_US.UTF-8
+
+# Builds the Windows helpers and the icon for the release tarball.
+FROM wine-build AS package
+RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-pil \
+ && rm -rf /var/lib/apt/lists/*
