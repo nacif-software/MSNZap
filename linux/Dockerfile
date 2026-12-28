@@ -31,3 +31,8 @@ ENV LANG=en_US.UTF-8
 FROM wine-build AS package
 RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-pil \
  && rm -rf /var/lib/apt/lists/*
+
+# Runs the launcher end to end under Xvfb with a window manager (see linux/test/e2e.sh).
+FROM runtime AS e2e
+RUN apt-get update && apt-get install -y --no-install-recommends openbox pulseaudio \
+ && rm -rf /var/lib/apt/lists/*
