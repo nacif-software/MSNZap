@@ -84,10 +84,10 @@ Code map: `internal/msnwire` (MSNP server), `internal/msnweb` (SOAP/web services
 
 ## Requirements
 
-- Windows 10 or later, x64 (a dedicated Windows install or VM is recommended), or a [Mac](#on-a-mac).
+- Windows 10 or later, x64 (a dedicated Windows install or VM is recommended), a [Mac](#on-a-mac), or [Linux](#on-linux).
 - The English [Escargot-prepatched Windows Live Messenger 2009](https://www.escargot.chat/download/msn/lang/en/) (build 14.0.8117.0416). The installer downloads it for you if it's missing; MSNZap does not ship any Microsoft or Escargot files.
 - A phone with WhatsApp to link.
-- Free local ports 80, 443 and 1863 (on a Mac: 1863, 18080, 18443 and 18888).
+- Free local ports 80, 443 and 1863 (on a Mac or Linux: 1863, 18080, 18443 and 18888).
 
 ## Install
 
@@ -122,6 +122,39 @@ Needs macOS 15 or later, on an Apple silicon or Intel Mac, and about 2 GB of dis
 
 Closing the Messenger window leaves it running. Open MSNZap again to bring the window back. To stop it, choose **MSNZap → Quit MSNZap** in the menu bar. Everything is stored in `~/Library/Application Support/MSNZap`; received files go to `Documents/My Received Files`. Writing WhatsApp messages into Messenger's own history viewer is not available on the Mac; the history page is.
 
+### On Linux
+
+Linux support is new. It has been tested in a container (Xvfb and a fake bridge) and on one Wayland desktop (Arch). See the [known issues](#known-issues-on-linux).
+
+Needs an x86-64 PC with glibc 2.36 or later: Debian 12+, Ubuntu 24.04+ and its derivatives (Mint 22+, Pop!_OS 24.04+), Fedora 37+, or a current rolling distro (Arch, openSUSE Tumbleweed). Ubuntu 22.04 is not supported. Messenger runs on a private copy of [Wine](https://www.winehq.org) that comes with MSNZap, so you don't install Wine. You also need:
+
+- An X11 session, or a Wayland session with XWayland.
+- These libraries (package names for Debian/Ubuntu / Fedora / Arch). If one is missing, MSNZap tells you which before it starts:
+  - `libgnutls.so.30`: `libgnutls30` / `gnutls` / `gnutls`
+  - `libfreetype.so.6`: `libfreetype6` / `freetype` / `freetype2`
+  - `libfontconfig.so.1`: `libfontconfig1` / `fontconfig` / `fontconfig`
+  - `libX11.so.6`: `libx11-6` / `libX11` / `libx11`
+  - `libXext.so.6`: `libxext6` / `libXext` / `libxext`
+  - `libXrender.so.1`: `libxrender1` / `libXrender` / `libxrender`
+- Recommended: Mesa (`libEGL`, `libGL`), PulseAudio or ALSA for sound, GStreamer with its base and good plugins, and the other X11 libraries (`libXrandr`, `libXi`, `libXcursor`, `libXinerama`, `libXcomposite`, `libXfixes`). Most desktops have them.
+- Recommended: `zenity` or `kdialog`, to show setup and error messages in a window. Without them, errors show as a desktop notification if `notify-send` is installed, and the setup note is not shown.
+
+1. Download **`MSNZap-linux-x86_64.tar.gz`** from [Releases](../../releases) and unpack it.
+2. In the unpacked `MSNZap` folder, run `./install.sh`. It needs no root. It copies MSNZap to `~/.local/opt/MSNZap` and adds **MSNZap** to your application menu.
+3. Open **MSNZap** from the application menu. The first time, it downloads the same hash-checked Escargot packages as the Windows installer and sets up Messenger, which takes a minute or two.
+4. Scan the QR code and sign in with the **local ID and password**, as in steps 4 and 5 of the Windows install.
+
+To upgrade, unpack the new tarball and run `./install.sh` again. It stops MSNZap and replaces the old copy. Your data stays.
+
+Closing the Messenger window leaves it running. To bring the window back, open MSNZap from the application menu again (this works once it has been running for about 8 seconds). To stop it, try Messenger's own menu: press **Alt** to show the menu bar, then choose **File → Exit**. This has not been checked on a real desktop yet. The tray icon may not show (see the known issues; GNOME has no system tray by default).
+
+MSNZap uses ports 1863, 18080, 18443 and 18888 on `127.0.0.1`. Everything is stored in `${XDG_DATA_HOME:-~/.local/share}/MSNZap`, including `launcher.log`, which shows what went wrong if MSNZap doesn't start.
+
+#### Known issues on Linux
+
+- The tray icon did not show on the one desktop tested. Wine uses the older XEmbed tray; trays that only support StatusNotifierItem (for example waybar) need a bridge such as `snixembed`.
+- Not yet checked: X11 sessions, other desktops, and PCs with a webcam. Webcam support is turned off.
+
 **Windows 11 24H2 and later:** use `MSNZap-Setup.exe`, including to repair a previous installation. The installer applies the Contacts fix before configuring routing; `Configure-WLM.ps1` by itself only handles routing. If setup reports an unexpected DLL in `Windows Live\Contacts`, it has left it alone; check the installer details before retrying. Don't delete the contacts database. This fix targets the “contact list is not available” error, not every sign-in error.
 
 See the [usage guide](docs/USAGE.md) for details on groups, photos, read receipts, history import/recovery and display pictures.
@@ -141,6 +174,8 @@ See the [usage guide](docs/USAGE.md) for details on groups, photos, read receipt
 3. Optionally, delete `%LOCALAPPDATA%\WhatsMSN`. This discards the link, saved conversations and undelivered messages. Messenger's own history (and any `.whatsmsn-original` backups) live in the folder shown in its **Tools → Options → Messages** settings.
 
 **On a Mac:** open **Uninstall MSNZap** in Applications → Utilities. It asks whether to keep your conversations. Then remove the device on your phone.
+
+**On Linux:** run `~/.local/opt/MSNZap/uninstall.sh`. It asks whether to delete the data folder, which holds your Messenger and WhatsApp sessions. Then remove the device on your phone.
 
 Messenger and its verified Contacts compatibility DLLs stay installed. Uninstalling MSNZap does not remove other clients' prerequisites.
 
@@ -167,6 +202,12 @@ The Mac installer is built on a Mac with Go, the Xcode command line tools, bison
 VERSION=0.3.0 BISON=/opt/homebrew/opt/bison/bin/bison macos/build.sh
 ```
 
+The Linux tarball is built on Linux with Docker and Go. It builds the patched Wine in a container, which takes a long time the first time. `JOBS=n` limits the build processes; `REBUILD_WINE=1` forces a new Wine build. It writes `dist/MSNZap-linux-x86_64.tar.gz` and `dist/SHA256SUMS-linux.txt`. Publish it together with `MSNZap-linux-source.tar.gz` and the Wine source tarball, both also in `dist/`. To test the tarball in Docker, run `linux/test/e2e.sh dist/MSNZap-linux-x86_64.tar.gz`; `E2E_LANG` sets the locale.
+
+```sh
+VERSION=0.3.0 linux/build.sh
+```
+
 Cross-compiling from macOS/Linux also works: `GOOS=windows GOARCH=amd64 go build ./cmd/whatsmsn`.
 
 **Manual acceptance check:** send a short text to a consenting contact and confirm it reaches their phone. Have them reply, and check that both messages appear under the same contact. Then restart the bridge and Messenger without unlinking, and confirm the history is still there.
@@ -177,7 +218,7 @@ Cross-compiling from macOS/Linux also works: `GOOS=windows GOARCH=amd64 go build
 
 **Can I get banned from WhatsApp?** Possibly. MSNZap uses the same multi-device protocol as WhatsApp Web, through whatsmeow, and doesn't automate or bulk-send anything. But WhatsApp's terms don't allow unofficial clients, and WhatsApp can restrict accounts that use them. Consider trying it with a secondary number first.
 
-**Mac or Linux?** There is an installer for the Mac, which runs Messenger on a bundled, patched Wine. Linux is untested. A standard Wine doesn't work: the fixes Messenger 2009 needs are in [wine/patches](wine/patches).
+**Mac or Linux?** There are installers for the Mac and for Linux, which run Messenger on a bundled, patched Wine. See [On a Mac](#on-a-mac) and [On Linux](#on-linux); Linux support is new. A standard Wine doesn't work: the fixes Messenger 2009 needs are in [wine/patches](wine/patches).
 
 ## Credits
 
