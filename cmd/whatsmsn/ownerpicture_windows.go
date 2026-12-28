@@ -2,17 +2,12 @@ package main
 
 import (
 	"context"
-	"errors"
-	"log"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"syscall"
 	"time"
 
-	"go.mau.fi/whatsmeow"
 	"golang.org/x/sys/windows"
-	"whatsmsn/internal/bridge"
 )
 
 // WLM 8117 registers its Messenger automation component for 32-bit callers.
@@ -33,57 +28,16 @@ try {
 } catch { exit 1 }
 exit 0`
 
-func ownerPictureOnSignIn(h *bridge.Hub, email string) func(context.Context) {
-	return func(ctx context.Context) {
-		for {
-			data, err := h.OwnPhoto(ctx)
-			if errors.Is(err, whatsmeow.ErrNotLoggedIn) {
-				// The user can sign in to WLM before scanning the WhatsApp QR.
-				select {
-				case <-ctx.Done():
-					return
-				case <-time.After(5 * time.Second):
-					continue
-				}
-			}
-			if err == nil && len(data) != 0 {
-				err = importOwnerPicture(ctx, data, func(ctx context.Context, file string) error {
-					system, err := windows.GetSystemDirectory()
-					if err != nil {
-						return err
-					}
-					ps := filepath.Join(filepath.Dir(system), "SysWOW64", "WindowsPowerShell", "v1.0", "powershell.exe")
-					ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-					defer cancel()
-					cmd := exec.CommandContext(ctx, ps, "-NoProfile", "-NonInteractive", "-Command", selectDisplayPicture)
-					cmd.Env = append(cmd.Environ(), "MSNZAP_TILE_ACCOUNT="+email, "MSNZAP_TILE_FILE="+file)
-					cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
-					return cmd.Run()
-				})
-				if err == nil {
-					log.Print("Messenger accepted the local account display picture.")
-				}
-			}
-			if err != nil && ctx.Err() == nil {
-				log.Print("Could not select the account display picture. Use the private history page to select it manually.")
-			}
-			return
-		}
-	}
-}
-
-func importOwnerPicture(ctx context.Context, data []byte, apply func(context.Context, string) error) (err error) {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	file, err := os.CreateTemp("", "msnzap-*.png")
+func applyOwnerPicture(ctx context.Context, email, file string) error {
+	system, err := windows.GetSystemDirectory()
 	if err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, os.Remove(file.Name())) }()
-	_, err = file.Write(data)
-	if err = errors.Join(err, file.Close()); err != nil {
-		return err
-	}
-	return apply(ctx, file.Name())
+	ps := filepath.Join(filepath.Dir(system), "SysWOW64", "WindowsPowerShell", "v1.0", "powershell.exe")
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, ps, "-NoProfile", "-NonInteractive", "-Command", selectDisplayPicture)
+	cmd.Env = append(cmd.Environ(), "MSNZAP_TILE_ACCOUNT="+email, "MSNZAP_TILE_FILE="+file)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+	return cmd.Run()
 }

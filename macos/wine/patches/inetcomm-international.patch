@@ -1,0 +1,53 @@
+--- a/dlls/inetcomm/inetcomm_main.c
++++ b/dlls/inetcomm/inetcomm_main.c
+@@ -144,6 +144,13 @@
+     cf_LockServer
+ };
+ 
++static HRESULT MimeInternational_create(IUnknown *outer, void **obj)
++{
++    if (outer) return CLASS_E_NOAGGREGATION;
++    return MimeOleGetInternat((IMimeInternational **)obj);
++}
++
++static cf mime_international_cf = { { &cf_vtbl }, MimeInternational_create };
+ static cf mime_body_cf      = { { &cf_vtbl }, MimeBody_create };
+ static cf mime_allocator_cf = { { &cf_vtbl }, MimeAllocator_create };
+ static cf mime_message_cf   = { { &cf_vtbl }, MimeMessage_create };
+@@ -176,6 +183,10 @@
+     {
+         cf = &mime_security_cf.IClassFactory_iface;
+     }
++    else if( IsEqualCLSID( rclsid, &CLSID_IMimeInternational ))
++    {
++        cf = &mime_international_cf.IClassFactory_iface;
++    }
+     else if( IsEqualCLSID( rclsid, &CLSID_IMimeMessage ))
+     {
+         cf = &mime_message_cf.IClassFactory_iface;
+--- a/dlls/inetcomm/inetcomm.idl
++++ b/dlls/inetcomm/inetcomm.idl
+@@ -21,6 +21,13 @@
+ #pragma makedep register
+ 
+ [
++    helpstring("CLSID_IMimeInternational"),
++    threading(both),
++    uuid(fd853cd9-7f86-11d0-8252-00c04fd85ab4)
++]
++coclass IMimeInternational { interface IMimeInternational; }
++
++[
+     helpstring("CLSID_IMimeBody"),
+     threading(both),
+     uuid(fd853cdb-7f86-11d0-8252-00c04fd85ab4)
+--- a/include/mimeole.idl
++++ b/include/mimeole.idl
+@@ -37,6 +37,7 @@
+ cpp_quote("#define MIMEOLEAPI_(type) DECLSPEC_IMPORT STDAPI_(type)")
+ cpp_quote("#endif")
+ 
++cpp_quote("DEFINE_GUID(CLSID_IMimeInternational,      0xfd853cd9, 0x7f86, 0x11d0, 0x82, 0x52, 0x0, 0xc0, 0x4f, 0xd8, 0x5a, 0xb4);")
+ cpp_quote("DEFINE_GUID(CLSID_IMimeBody,      0xfd853cdb, 0x7f86, 0x11d0, 0x82, 0x52, 0x0, 0xc0, 0x4f, 0xd8, 0x5a, 0xb4);")
+ cpp_quote("DEFINE_GUID(CLSID_IMimeAllocator, 0xfd853cdd, 0x7f86, 0x11d0, 0x82, 0x52, 0x0, 0xc0, 0x4f, 0xd8, 0x5a, 0xb4);")
+ cpp_quote("DEFINE_GUID(CLSID_IMimeMessage,   0xfd853ce3, 0x7f86, 0x11d0, 0x82, 0x52, 0x0, 0xc0, 0x4f, 0xd8, 0x5a, 0xb4);")

@@ -1,0 +1,29 @@
+--- a/dlls/kernelbase/registry.c
++++ b/dlls/kernelbase/registry.c
+@@ -3558,7 +3558,7 @@
+ 
+     *new_uskey = NULL;
+ 
+-    if (flags & ~SHREGSET_FORCE_HKCU)
++    if (flags & ~(SHREGSET_HKCU | SHREGSET_FORCE_HKCU))
+     {
+         FIXME("unsupported flags 0x%08lx\n", flags);
+         return ERROR_SUCCESS;
+@@ -3578,7 +3578,7 @@
+         ret_key->HKLMstart = HKEY_LOCAL_MACHINE;
+     }
+ 
+-    if (flags & SHREGSET_FORCE_HKCU)
++    if (flags & (SHREGSET_HKCU | SHREGSET_FORCE_HKCU))
+     {
+         ret = RegCreateKeyExW(ret_key->HKCUstart, path, 0, NULL, 0, samDesired, NULL, &ret_key->HKCUkey, NULL);
+         if (ret == ERROR_SUCCESS)
+@@ -3795,7 +3795,7 @@
+         return ERROR_INVALID_PARAMETER;
+     }
+     __ENDTRY
+-    if (!(flags & (SHREGSET_FORCE_HKCU|SHREGSET_FORCE_HKLM))) return ERROR_INVALID_PARAMETER;
++    if (!(flags & (SHREGSET_HKCU|SHREGSET_FORCE_HKCU|SHREGSET_HKLM|SHREGSET_FORCE_HKLM))) return ERROR_INVALID_PARAMETER;
+ 
+     if (flags & (SHREGSET_FORCE_HKCU | SHREGSET_HKCU))
+     {

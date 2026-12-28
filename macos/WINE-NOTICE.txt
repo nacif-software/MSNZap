@@ -1,0 +1,32 @@
+MSNZap for macOS runs Windows Live Messenger 2009 on a private copy of Wine.
+
+Wine 11.22 - Copyright (c) 1993-2026 the Wine project authors
+Licence: GNU Lesser General Public License, version 2.1 or later
+  (text in wine-11.22/COPYING.LIB, next to this file)
+The macOS build comes from https://github.com/fractuscontext/wine-darwin-nix
+(release wine-11.22, file wine-11.22-patched.zip), which adds patches from
+CrossOver and others. The licences of that recipe and its patches are in its
+LICENSES folder and REUSE.toml. The build also contains, as separate libraries,
+GStreamer and GLib (LGPL), FFmpeg built with --enable-gpl --enable-version3
+together with x264, x265 and other codecs (GPL), GnuTLS, FreeType, SDL, MoltenVK,
+glslang, OpenSSL and the libraries they use, each under its own licence.
+
+Changes made for MSNZap:
+- combase, inetcomm, rsaenh, shcore, wininet and kernelbase: macos/wine/patches
+- the loader is named MSNZap and started through macos/wine/trampoline.c
+- libraries that Messenger does not need were removed, and libswresample repaired
+- msnzapband.dll, setpicture.exe and trust.exe were added (part of MSNZap, GPL-3.0)
+
+Source code. Every MSNZap release for macOS comes with
+MSNZap-macos-source.tar.gz (all of the changes above and the build scripts),
+wine-11.22.tar.xz (the unmodified Wine source) and wine-darwin-nix-11.22.tar.gz
+(the build recipe with its patches; it pins the exact source of every other
+library). For at least three years after a release, its publisher also provides the
+complete source code of the bundled free software on request, for no more than the
+cost of sending it: https://github.com/nacif-software/MSNZap/issues
+
+You may replace the bundled Wine with your own build: it is the folder
+MSNZap.app/Contents/Resources/wine.
+
+Windows Live Messenger is not included. MSNZap downloads it from the Escargot
+project the first time it opens.

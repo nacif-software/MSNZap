@@ -29,7 +29,7 @@ This file is the channel. Tasks appear here; you reply with files under
 
 Read every output file before you commit it.
 
-## Task 1: baseline of a working install (status: OPEN)
+## Task 1: baseline of a working install (status: OPTIONAL)
 
 This task is read-only. Do not change files, registry, services or settings.
 
@@ -68,6 +68,24 @@ showing. If it is not, ask the user to open it.
 Commit as `Add Windows baseline for the Wine port`, push, and set this task's
 status to DONE in this file, with one line on anything unusual.
 
-## Task 2: regression test of shared changes (status: NOT STARTED)
+## Task 2: regression test of shared changes (status: OPEN)
 
-Wait. The Mac agent opens this once Messenger is proven to run on Wine.
+Messenger runs on Wine, and the Mac installer is built. One change touches
+Windows: setting your own display picture at sign-in was split so that the Mac
+shares it (`cmd/whatsmsn/ownerpicture.go` and `ownerpicture_windows.go`). The
+Windows behaviour should be exactly the same.
+
+1. `git pull --rebase`, then run `go vet ./...` and `go test -mod=readonly ./...`.
+2. Build `whatsmsn.exe` from this branch as `windows/Package.ps1` does.
+3. **Ask the user before this step**, because it replaces the installed bridge:
+   exit Messenger, back up `whatsmsn.exe` in `C:\Program Files\MSNZap`, put the
+   new one in place and start MSNZap from the Start menu.
+4. After sign-in, check that the user's WhatsApp photo is the display picture and
+   that the bridge logged "Messenger accepted the local account display picture."
+5. Put the original `whatsmsn.exe` back.
+
+Write the result to `docs/macos/windows-results/task2.md`: the commit tested, the
+outcome of each step, and any error text. No names, photos or messages. Commit as
+`Report Windows regression test`, push, and set this task's status to DONE.
+
+Task 1 is optional now: it helps if something still behaves differently on Wine.

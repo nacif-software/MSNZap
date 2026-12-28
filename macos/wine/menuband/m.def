@@ -1,0 +1,4 @@
+LIBRARY msnzapband.dll
+EXPORTS
+ DllGetClassObject PRIVATE
+ DllCanUnloadNow PRIVATE

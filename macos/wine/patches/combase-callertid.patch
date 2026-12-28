@@ -1,0 +1,73 @@
+--- a/dlls/combase/combase.c
++++ b/dlls/combase/combase.c
+@@ -3494,8 +3494,25 @@
+  */
+ HRESULT WINAPI CoGetCallerTID(DWORD *tid)
+ {
+-    FIXME("stub!\n");
+-    return E_NOTIMPL;
++    struct tlsdata *tlsdata;
++    HANDLE thread;
++    DWORD pid = 0;
++    HRESULT hr;
++
++    TRACE("%p\n", tid);
++
++    if (!tid) return E_INVALIDARG;
++    *tid = 0;
++    if (FAILED(hr = com_get_tlsdata(&tlsdata))) return hr;
++    if (!(*tid = tlsdata->caller_tid)) return S_FALSE;
++
++    /* S_OK if the caller belongs to this process, S_FALSE otherwise */
++    if ((thread = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, *tid)))
++    {
++        pid = GetProcessIdOfThread(thread);
++        CloseHandle(thread);
++    }
++    return pid == GetCurrentProcessId() ? S_OK : S_FALSE;
+ }
+ 
+ /***********************************************************************
+--- a/dlls/combase/rpc.c
++++ b/dlls/combase/rpc.c
+@@ -1274,7 +1274,8 @@
+         orpcthis->version.MajorVersion = COM_MAJOR_VERSION;
+         orpcthis->version.MinorVersion = COM_MINOR_VERSION;
+         orpcthis->flags = message_state->channel_hook_info.dwServerPid ? ORPCF_LOCAL : ORPCF_NULL;
+-        orpcthis->reserved1 = 0;
++        /* tell the server which thread is calling, for CoGetCallerTID() */
++        orpcthis->reserved1 = GetCurrentThreadId();
+         orpcthis->cid = message_state->channel_hook_info.uCausality;
+ 
+         /* NDR representation of orpcthis->extensions */
+@@ -1876,6 +1877,7 @@
+     ORPC_EXTENT_ARRAY orpc_ext_array;
+     WIRE_ORPC_EXTENT *first_wire_orpc_extent;
+     GUID old_causality_id;
++    DWORD old_caller_tid;
+     struct tlsdata *tlsdata;
+     struct apartment *apt;
+ 
+@@ -1970,9 +1972,12 @@
+      * this call - this should be checked with what Windows does */
+     old_causality_id = tlsdata->causality_id;
+     tlsdata->causality_id = orpcthis.cid;
++    old_caller_tid = tlsdata->caller_tid;
++    tlsdata->caller_tid = orpcthis.reserved1;
+     tlsdata->pending_call_count_server++;
+     params->hr = IRpcStubBuffer_Invoke(params->stub, params->msg, params->chan);
+     tlsdata->pending_call_count_server--;
++    tlsdata->caller_tid = old_caller_tid;
+     tlsdata->causality_id = old_causality_id;
+ 
+     /* the invoke allocated a new buffer, so free the old one */
+--- a/dlls/combase/combase_private.h
++++ b/dlls/combase/combase_private.h
+@@ -93,6 +93,7 @@
+     DWORD             spies_lock;
+     DWORD             cancelcount;
+     CO_MTA_USAGE_COOKIE implicit_mta_cookie; /* mta referenced by roapi from sta thread */
++    DWORD             caller_tid;    /* thread id of the client whose call is being executed */
+ };
+ 
+ extern HRESULT WINAPI InternalTlsAllocData(struct tlsdata **data);

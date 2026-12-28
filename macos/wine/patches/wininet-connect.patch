@@ -1,0 +1,26 @@
+--- a/dlls/wininet/http.c
++++ b/dlls/wininet/http.c
+@@ -5127,7 +5127,8 @@
+                               INTERNET_STATUS_REQUEST_SENT,
+                               &len, sizeof(DWORD));
+ 
+-        if (end_request)
++        /* The tunnel must be up before HttpSendRequestEx callers can write the body. */
++        if (end_request || secure_proxy_connect)
+         {
+             DWORD dwBufferSize;
+ 
+@@ -5274,6 +5275,13 @@
+ 
+                 secure_proxy_connect = FALSE;
+                 loop_next = TRUE;
++            }
++            else if (secure_proxy_connect && !end_request && !loop_next)
++            {
++                WARN("proxy refused the tunnel, status %lu\n", request->status_code);
++                http_release_netconn( request, FALSE );
++                res = ERROR_INTERNET_CANNOT_CONNECT;
++                break;
+             }
+         }
+         else
