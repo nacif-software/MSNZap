@@ -12,7 +12,7 @@ REGEDIT4
 "ProxyServer"="127.0.0.1:18888"
 "ProxyOverride"=""
 
-; the shell menu band that Wine lacks (macos/wine/menuband)
+; the shell menu band that Wine lacks (wine/menuband)
 [HKEY_LOCAL_MACHINE\Software\Classes\Wow6432Node\CLSID\{5B4DAE26-B807-11D0-9815-00C04FD91972}\InprocServer32]
 @="msnzapband.dll"
 "ThreadingModel"="Apartment"

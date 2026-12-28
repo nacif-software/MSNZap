@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply patches/shreg-hkcu.patch to the kernelbase.dll of the pinned Wine build.
+"""Apply wine/patches/shreg-hkcu.patch to the kernelbase.dll of the pinned Wine build.
 
 usage: patch-kernelbase.py <kernelbase.dll>
 
@@ -9,8 +9,11 @@ machine code. The second check in SHRegCreateUSKeyW compiles to "flags != 0" and
 needs no change.
 """
 import hashlib
+import os
 import sys
 
+PATCH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "wine", "patches", "shreg-hkcu.patch")
+PATCH_SHA256 = "c1e89e125ee3844b6d1cae9b8fe556ef43c0d83d1ed776ef4fd5d1aa1fac6359"
 ORIGINAL = "29a81ea4f24f0eb48856e59571b830c3836cd8090b0f429745fcbc3201604540"
 BASE = 0x7B000000
 CHANGES = [  # address, old, new
@@ -18,6 +21,12 @@ CHANGES = [  # address, old, new
     (0x7B053F85, "f6c30a", "f6c30f"),  # test bl, FORCE_* -> any of the four targets
 ]
 
+try:
+    patch_hash = hashlib.sha256(open(PATCH, "rb").read()).hexdigest()
+except FileNotFoundError:
+    raise SystemExit("wine/patches/shreg-hkcu.patch is missing")
+if patch_hash != PATCH_SHA256:
+    raise SystemExit("wine/patches/shreg-hkcu.patch changed: update CHANGES and PATCH_SHA256 here")
 path = sys.argv[1]
 data = bytearray(open(path, "rb").read())
 if hashlib.sha256(data).hexdigest() != ORIGINAL:

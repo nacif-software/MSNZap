@@ -1,0 +1,6 @@
+combase-callertid.patch
+inetcomm-international.patch
+rsaenh-ipsec.patch
+shcore-memstream.patch
+wininet-connect.patch
+shreg-hkcu.patch
