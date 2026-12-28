@@ -1,0 +1,12 @@
+--- a/dlls/rsaenh/rsaenh.c
++++ b/dlls/rsaenh/rsaenh.c
+@@ -3403,7 +3403,8 @@
+         return FALSE;
+     }
+ 
+-    if (dwFlags & CRYPT_IPSEC_HMAC_KEY)
++    /* The flag only lifts the RC2 key size limit, other algorithms are imported as usual. */
++    if ((dwFlags & CRYPT_IPSEC_HMAC_KEY) && pBlobHeader->aiKeyAlg == CALG_RC2)
+     {
+         *phKey = new_key(hProv, CALG_HMAC, 0, &pCryptKey);
+         if (*phKey == (HCRYPTKEY)INVALID_HANDLE_VALUE)

@@ -1,0 +1,24 @@
+--- a/dlls/shcore/main.c
++++ b/dlls/shcore/main.c
+@@ -727,9 +727,18 @@
+ 
+     /* we cut off the high part here */
+     length = new_size.u.LowPart;
+-    buffer = _recalloc(stream->u.mem.buffer, 1, length);
+-    if (!buffer)
+-        return STG_E_INSUFFICIENTMEMORY;
++    if (length)
++    {
++        buffer = _recalloc(stream->u.mem.buffer, 1, length);
++        if (!buffer)
++            return STG_E_INSUFFICIENTMEMORY;
++    }
++    else
++    {
++        /* reallocating to zero bytes frees the block and returns NULL, this is not a failure */
++        free(stream->u.mem.buffer);
++        buffer = NULL;
++    }
+ 
+     stream->u.mem.buffer = buffer;
+     stream->u.mem.length = length;

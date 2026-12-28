@@ -80,14 +80,14 @@ MSNZap is a small Go program that runs on your PC. It pretends to be the old Mes
 2. `whatsmsn.exe` implements just enough of the Messenger protocols to sign in, load the contact list, chat and transfer files. Messenger needs HTTPS on 443, so the bridge generates a local certificate valid only for `localhost` / `127.0.0.1`, and you trust it for your Windows user only.
 3. On the WhatsApp side, the bridge is a regular linked device. Incoming messages are written to a local SQLite database before they are acknowledged, and are delivered when Messenger next signs in.
 
-Code map: `internal/msnwire` (MSNP server), `internal/msnweb` (SOAP/web services), `internal/wa` (WhatsApp client), `internal/bridge` (state, roster, history), `internal/pairui` (private web page), `internal/wlmhistory` (native history export), `windows/` (setup scripts).
+Code map: `internal/msnwire` (MSNP server), `internal/msnweb` (SOAP/web services), `internal/wa` (WhatsApp client), `internal/bridge` (state, roster, history), `internal/pairui` (private web page), `internal/wlmhistory` (native history export), `windows/` (setup scripts), `cmd/msnzap` (launchers), `macos/` (Mac installer and Wine changes).
 
 ## Requirements
 
-- Windows 10 or later, x64. A dedicated Windows install or VM is recommended.
+- Windows 10 or later, x64 (a dedicated Windows install or VM is recommended), or a [Mac](#on-a-mac).
 - The English [Escargot-prepatched Windows Live Messenger 2009](https://www.escargot.chat/download/msn/lang/en/) (build 14.0.8117.0416). The installer downloads it for you if it's missing; MSNZap does not ship any Microsoft or Escargot files.
 - A phone with WhatsApp to link.
-- Free local ports 80, 443 and 1863.
+- Free local ports 80, 443 and 1863 (on a Mac: 1863, 18080, 18443 and 18888).
 
 ## Install
 
@@ -112,6 +112,16 @@ The installed app runs in the background without a terminal. To stop it, **exit 
 If PowerShell refuses to run the scripts, your execution policy is blocking them. On a managed PC, ask your administrator; don't weaken a policy you don't own.
 </details>
 
+### On a Mac
+
+Needs macOS 15 or later, on an Apple silicon or Intel Mac, and about 2 GB of disk space. Tested on macOS 27 with Apple silicon. Messenger runs on a private copy of [Wine](https://www.winehq.org), inside the app. Apple plans to limit Rosetta, which Wine needs on Apple silicon, from macOS 28.
+
+1. Download **`MSNZap.pkg`** from [Releases](../../releases) and open it. It isn't signed yet, so macOS blocks it the first time. Go to **System Settings → Privacy & Security**, click **Open Anyway** and open it again. It adds Apple's Rosetta if your Mac needs it.
+2. Open **MSNZap** from Applications. The first time, it downloads the same hash-checked Escargot packages as the Windows installer and sets up Messenger, which takes a minute or two.
+3. Scan the QR code and sign in with the **local ID and password**, as in steps 4 and 5 above.
+
+Closing the Messenger window leaves it running. Open MSNZap again to bring the window back. To stop it, choose **MSNZap → Quit MSNZap** in the menu bar. Everything is stored in `~/Library/Application Support/MSNZap`; received files go to `Documents/My Received Files`. Writing WhatsApp messages into Messenger's own history viewer is not available on the Mac; the history page is.
+
 **Windows 11 24H2 and later:** use `MSNZap-Setup.exe`, including to repair a previous installation. The installer applies the Contacts fix before configuring routing; `Configure-WLM.ps1` by itself only handles routing. If setup reports an unexpected DLL in `Windows Live\Contacts`, it has left it alone; check the installer details before retrying. Don't delete the contacts database. This fix targets the “contact list is not available” error, not every sign-in error.
 
 See the [usage guide](docs/USAGE.md) for details on groups, photos, read receipts, history import/recovery and display pictures.
@@ -129,6 +139,8 @@ See the [usage guide](docs/USAGE.md) for details on groups, photos, read receipt
 1. Uninstall **MSNZap** from Windows **Settings → Apps**. This restores the original INIs and offers to remove the local certificate. (Manual install: run `./Start-WhatsMSN.ps1 -RemoveTrust` in normal PowerShell, then `./Configure-WLM.ps1 -Action Restore` in admin PowerShell.)
 2. On your phone, remove the device under **Linked devices**.
 3. Optionally, delete `%LOCALAPPDATA%\WhatsMSN`. This discards the link, saved conversations and undelivered messages. Messenger's own history (and any `.whatsmsn-original` backups) live in the folder shown in its **Tools → Options → Messages** settings.
+
+**On a Mac:** open **Uninstall MSNZap** in Applications → Utilities. It asks whether to keep your conversations. Then remove the device on your phone.
 
 Messenger and its verified Contacts compatibility DLLs stay installed. Uninstalling MSNZap does not remove other clients' prerequisites.
 
@@ -149,6 +161,12 @@ The installer is cross-built on macOS/Linux with Go and NSIS (`brew install make
 VERSION=0.2.0 installer/build.sh
 ```
 
+The Mac installer is built on a Mac with Go, the Xcode command line tools, bison 3 and Python 3 with Pillow. It downloads the pinned Wine build and source, and writes `dist/MSNZap.pkg`. Publish it together with the source files listed in [macos/WINE-NOTICE.txt](macos/WINE-NOTICE.txt).
+
+```sh
+VERSION=0.3.0 BISON=/opt/homebrew/opt/bison/bin/bison macos/build.sh
+```
+
 Cross-compiling from macOS/Linux also works: `GOOS=windows GOARCH=amd64 go build ./cmd/whatsmsn`.
 
 **Manual acceptance check:** send a short text to a consenting contact and confirm it reaches their phone. Have them reply, and check that both messages appear under the same contact. Then restart the bridge and Messenger without unlinking, and confirm the history is still there.
@@ -159,7 +177,7 @@ Cross-compiling from macOS/Linux also works: `GOOS=windows GOARCH=amd64 go build
 
 **Can I get banned from WhatsApp?** Possibly. MSNZap uses the same multi-device protocol as WhatsApp Web, through whatsmeow, and doesn't automate or bulk-send anything. But WhatsApp's terms don't allow unofficial clients, and WhatsApp can restrict accounts that use them. Consider trying it with a secondary number first.
 
-**Mac or Linux?** The bridge itself is portable Go, but Messenger 2009 is a Windows app. Running it under Wine has not been tested.
+**Mac or Linux?** There is an installer for the Mac, which runs Messenger on a bundled, patched Wine. Linux is untested. A standard Wine doesn't work: the fixes Messenger 2009 needs are in [macos/wine/patches](macos/wine/patches).
 
 ## Credits
 

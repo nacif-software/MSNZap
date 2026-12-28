@@ -1,0 +1,11 @@
+package main
+import ("bufio";"bytes";"io";"log";"net";"net/http")
+var m=map[string]string{"127.0.0.1:80":"127.0.0.1:18080","127.0.0.1:443":"127.0.0.1:18443"}
+func main(){ l,e:=net.Listen("tcp4","127.0.0.1:18888"); if e!=nil{log.Fatal(e)}
+ for { c,e:=l.Accept(); if e!=nil{log.Fatal(e)}; go serve(c)} }
+func serve(c net.Conn){ defer c.Close(); r:=bufio.NewReader(c); for { q,e:=http.ReadRequest(r); if e!=nil{return}
+ h:=q.Host; if _,_,e:=net.SplitHostPort(h);e!=nil{h+=":80"}; to,ok:=m[h]; log.Print(q.Method," ",h," ",q.URL.Path," allowed=",ok)
+ if !ok { io.WriteString(c,"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"); return }
+ u,e:=net.Dial("tcp4",to); if e!=nil{log.Print(e);return}
+ if q.Method=="CONNECT" { io.WriteString(c,"HTTP/1.1 200 OK\r\n\r\n"); if b,e:=r.Peek(24);e==nil&&b[0]!=22{ if i:=bytes.IndexByte(b,13);i>0{b=b[:i]}; log.Printf("NOT TLS: %q ua=%q hdr=%v",b,q.UserAgent(),len(q.Header)) }; go func(){io.Copy(u,r);u.Close()}(); io.Copy(c,u); return }
+ q.Close=true; q.Header.Del("Proxy-Connection"); q.Write(u); io.Copy(c,u); u.Close(); return } }

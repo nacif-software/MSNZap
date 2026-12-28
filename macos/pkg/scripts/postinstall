@@ -1,0 +1,7 @@
+#!/bin/sh
+# Messenger and Wine are Intel programs, so Apple silicon Macs need Rosetta.
+# If this fails, for example without internet, MSNZap explains it when it opens.
+if [ "$(uname -m)" = arm64 ] && ! /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null; then
+    /usr/sbin/softwareupdate --install-rosetta --agree-to-license || true
+fi
+exit 0
