@@ -12,13 +12,13 @@ together with x264, x265 and other codecs (GPL), GnuTLS, FreeType, SDL, MoltenVK
 glslang, OpenSSL and the libraries they use, each under its own licence.
 
 Changes made for MSNZap:
-- combase, inetcomm, rsaenh, shcore, wininet and kernelbase: macos/wine/patches
+- combase, inetcomm, rsaenh, shcore, wininet and kernelbase: wine/patches
 - the loader is named MSNZap and started through macos/wine/trampoline.c
 - libraries that Messenger does not need were removed, and libswresample repaired
 - msnzapband.dll, setpicture.exe and trust.exe were added (part of MSNZap, GPL-3.0)
 
 Source code. Every MSNZap release for macOS comes with
-MSNZap-macos-source.tar.gz (all of the changes above and the build scripts),
+MSNZap-macos-source.tar.gz (all of the changes above and the build scripts, in the folders wine and macos),
 wine-11.22.tar.xz (the unmodified Wine source) and wine-darwin-nix-11.22.tar.gz
 (the build recipe with its patches; it pins the exact source of every other
 library). For at least three years after a release, its publisher also provides the

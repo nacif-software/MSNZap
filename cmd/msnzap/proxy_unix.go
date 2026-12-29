@@ -1,8 +1,11 @@
+//go:build darwin || linux
+
 package main
 
 import (
 	"bufio"
 	"io"
+	"log"
 	"net"
 	"net/http"
 )
@@ -48,6 +51,7 @@ func proxy(client net.Conn) {
 	}
 	route, ok := proxyRoutes[host]
 	if !ok {
+		log.Printf("proxy: refused %s", host)
 		io.WriteString(client, "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
 		return
 	}

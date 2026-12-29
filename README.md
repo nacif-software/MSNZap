@@ -177,7 +177,7 @@ Cross-compiling from macOS/Linux also works: `GOOS=windows GOARCH=amd64 go build
 
 **Can I get banned from WhatsApp?** Possibly. MSNZap uses the same multi-device protocol as WhatsApp Web, through whatsmeow, and doesn't automate or bulk-send anything. But WhatsApp's terms don't allow unofficial clients, and WhatsApp can restrict accounts that use them. Consider trying it with a secondary number first.
 
-**Mac or Linux?** There is an installer for the Mac, which runs Messenger on a bundled, patched Wine. Linux is untested. A standard Wine doesn't work: the fixes Messenger 2009 needs are in [macos/wine/patches](macos/wine/patches).
+**Mac or Linux?** There is an installer for the Mac, which runs Messenger on a bundled, patched Wine. Linux is untested. A standard Wine doesn't work: the fixes Messenger 2009 needs are in [wine/patches](wine/patches).
 
 ## Credits
 

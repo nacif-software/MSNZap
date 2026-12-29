@@ -1,3 +1,5 @@
+//go:build darwin || linux
+
 package main
 
 import (
@@ -8,8 +10,8 @@ import (
 	"time"
 )
 
-// Messenger runs under Wine on macOS. The launcher names the program that hands
-// the picture to Messenger's automation object (macos/tools/setpicture.c).
+// Messenger runs under Wine. The launcher names the program that hands
+// the picture to Messenger's automation object (wine/tools/setpicture.c).
 func applyOwnerPicture(ctx context.Context, email, file string) error {
 	helper := os.Getenv("MSNZAP_PICTURE_HELPER")
 	if helper == "" {

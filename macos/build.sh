@@ -3,11 +3,16 @@
 # Requires: Go, Xcode command line tools, bison 3 and Python 3 with Pillow.
 # Output in dist/: MSNZap.pkg, SHA256SUMS-macos.txt and the source of the bundled
 # Wine, which must be published together with the installer: MSNZap-macos-source.tar.gz,
-# wine-11.22.tar.xz and wine-darwin-nix-11.22.tar.gz.
+# the Wine source tarball and the wine-darwin-nix tarball.
 # Env: VERSION=x.y.z, BISON=/path/to/bison 3
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 mac="$root/macos"
+wine="$root/wine"
+. "$wine/VERSION"
+# The prebuilt Unix half of Wine must match the version whose source the DLLs build from.
+nix_wine=11.22
+[ "$WINE_VERSION" = "$nix_wine" ] || { echo "wine/VERSION is $WINE_VERSION but wine-darwin-nix is pinned at $nix_wine" >&2; exit 1; }
 version="${VERSION:?set VERSION=x.y.z}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "VERSION must be x.y.z, got: $version" >&2; exit 1; }
 inputs="$root/dist/macos-inputs"
@@ -20,20 +25,19 @@ fetch() { # name, SHA-256, URL
   echo "$2  $inputs/$1" | shasum -a 256 -c - >/dev/null || { echo "$1 is not the pinned file" >&2; exit 1; }
 }
 echo "==> inputs"
-fetch wine-11.22-patched.zip 4f67640e82693e063468a0f9bc93b65d1986584fc21b6596b7906900da66ad25 \
-  https://github.com/fractuscontext/wine-darwin-nix/releases/download/wine-11.22/wine-11.22-patched.zip
-fetch wine-11.22.tar.xz f172e9c1be73e862057deae1f0e03ce95919986c5df8a18e1c0829c34863c9ee \
-  https://dl.winehq.org/wine/source/11.x/wine-11.22.tar.xz
+fetch "wine-$nix_wine-patched.zip" 4f67640e82693e063468a0f9bc93b65d1986584fc21b6596b7906900da66ad25 \
+  https://github.com/fractuscontext/wine-darwin-nix/releases/download/wine-$nix_wine/wine-$nix_wine-patched.zip
+fetch "wine-$WINE_VERSION.tar.xz" "$WINE_SHA256" "$WINE_URL"
 fetch llvm-mingw-20261215-ucrt-macos-universal.tar.xz b4351e7d29b9b0a706802a29e9006b0c617e06608d8d781d521d463c783bf46c \
   https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-macos-universal.tar.xz
-fetch wine-darwin-nix-11.22.tar.gz 2e37e44cfbd8eb19242612d899481bdd6452677e6ac4690f577f16f95dcfe732 \
+fetch "wine-darwin-nix-$nix_wine.tar.gz" 2e37e44cfbd8eb19242612d899481bdd6452677e6ac4690f577f16f95dcfe732 \
   https://codeload.github.com/fractuscontext/wine-darwin-nix/tar.gz/e94d0cb66a978d55338a1db3e353b9beebc1f930
 mingw="$inputs/llvm-mingw-20261215-ucrt-macos-universal"
 [ -d "$mingw" ] || tar -xf "$mingw.tar.xz" -C "$inputs"
-# Rebuild Wine's DLLs only when a patch or the script changed.
-key="$(cat "$mac"/wine/patches/*.patch "$mac/wine/build-dlls.sh" | shasum -a 256)"
+# Rebuild Wine's DLLs only when a patch, the series or the scripts changed.
+key="$(cat "$wine"/patches/*.patch "$wine/patches/series" "$wine/apply-patches.sh" "$wine/VERSION" "$mac/wine/build-dlls.sh" | shasum -a 256)"
 if [ "$(cat "$inputs/dlls/.key" 2>/dev/null)" != "$key" ]; then
-  "$mac/wine/build-dlls.sh" "$inputs/wine-11.22.tar.xz" "$mingw" "$inputs/wine-build" "$inputs/dlls"
+  "$mac/wine/build-dlls.sh" "$inputs/wine-$WINE_VERSION.tar.xz" "$mingw" "$inputs/wine-build" "$inputs/dlls"
   echo "$key" > "$inputs/dlls/.key"
 fi
 
@@ -43,8 +47,8 @@ app="$stage/root/Applications/MSNZap.app/Contents"
 res="$app/Resources"
 unix="$res/wine/lib/wine/x86_64-unix"
 mkdir -p "$app/MacOS" "$res/windows" "$res/gstreamer" "$res/licenses"
-unzip -q "$inputs/wine-11.22-patched.zip" -d "$stage/unzipped"
-mv "$stage/unzipped/wine-patched-11.22" "$res/wine"
+unzip -q "$inputs/wine-$nix_wine-patched.zip" -d "$stage/unzipped"
+mv "$stage/unzipped/wine-patched-$nix_wine" "$res/wine"
 chmod -R u+w "$res/wine"
 rm -rf "$res/wine/share/man"
 # shellcheck disable=SC2086
@@ -77,11 +81,11 @@ universal ./cmd/whatsmsn "$res/whatsmsn"
 universal ./cmd/msnzap "$app/MacOS/MSNZapLauncher"
 codesign -f -s - "$res/whatsmsn"
 cc="$mingw/bin/i686-w64-mingw32-clang"
-"$cc" -municode -O2 -s -o "$res/windows/setpicture.exe" "$mac/tools/setpicture.c" -lole32 -loleaut32 -luuid
-"$cc" -municode -O2 -s -o "$res/windows/trust.exe" "$mac/tools/trust.c" -lcrypt32
+"$cc" -municode -O2 -s -o "$res/windows/setpicture.exe" "$wine/tools/setpicture.c" -lole32 -loleaut32 -luuid
+"$cc" -municode -O2 -s -o "$res/windows/trust.exe" "$wine/tools/trust.c" -lcrypt32
 "$cc" -O2 -s -shared -Wno-incompatible-pointer-types -o "$res/windows/msnzapband.dll" \
-  "$mac/wine/menuband/menuband.c" "$mac/wine/menuband/m.def" -lole32 -luuid -luser32
-cp "$mac/wine/msnzap.reg" "$res/windows/"
+  "$wine/menuband/menuband.c" "$wine/menuband/m.def" -lole32 -luuid -luser32
+cp "$wine/msnzap.reg" "$res/windows/"
 
 echo "==> app"
 mkdir "$stage/MSNZap.iconset"
@@ -129,7 +133,7 @@ info "$inner" com.msnzap.app.messenger open-msnzap
 cp "$res/MSNZap.icns" "$inner/Resources/"
 codesign -f -s - "$(dirname "$inner")"
 cp "$root/LICENSE" "$root/THIRD_PARTY_NOTICES.txt" "$mac/WINE-NOTICE.txt" "$res/licenses/"
-tar -xf "$inputs/wine-11.22.tar.xz" -C "$res/licenses" wine-11.22/COPYING.LIB wine-11.22/LICENSE wine-11.22/AUTHORS
+tar -xf "$inputs/wine-$WINE_VERSION.tar.xz" -C "$res/licenses" "wine-$WINE_VERSION/COPYING.LIB" "wine-$WINE_VERSION/LICENSE" "wine-$WINE_VERSION/AUTHORS"
 codesign -f -s - "$(dirname "$app")"
 codesign --verify --strict "$(dirname "$app")"
 
@@ -161,9 +165,9 @@ productbuild --quiet --distribution "$stage/distribution.xml" --resources "$stag
 
 echo "==> source of the Wine changes"
 tar -czf "$root/dist/MSNZap-macos-source.tar.gz" --uid 0 --gid 0 --uname root --gname wheel \
-  --exclude __pycache__ --exclude .DS_Store -C "$root" macos
-cp "$inputs/wine-11.22.tar.xz" "$inputs/wine-darwin-nix-11.22.tar.gz" "$root/dist/"
+  --exclude __pycache__ --exclude .DS_Store -C "$root" wine macos
+cp "$inputs/wine-$WINE_VERSION.tar.xz" "$inputs/wine-darwin-nix-$nix_wine.tar.gz" "$root/dist/"
 
 echo "==> publish these together"
 cd "$root/dist"
-shasum -a 256 MSNZap.pkg MSNZap-macos-source.tar.gz wine-11.22.tar.xz wine-darwin-nix-11.22.tar.gz | tee SHA256SUMS-macos.txt
+shasum -a 256 MSNZap.pkg MSNZap-macos-source.tar.gz "wine-$WINE_VERSION.tar.xz" "wine-darwin-nix-$nix_wine.tar.gz" | tee SHA256SUMS-macos.txt
