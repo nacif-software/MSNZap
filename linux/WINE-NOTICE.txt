@@ -1,0 +1,26 @@
+MSNZap for Linux runs Windows Live Messenger 2009 on a private copy of Wine.
+
+Wine 11.22 - Copyright (c) 1993-2026 the Wine project authors
+Licence: GNU Lesser General Public License, version 2.1 or later
+  (text in wine-11.22/COPYING.LIB, next to this file)
+The Linux build is made from the unmodified Wine 11.22 source with the patches
+in wine/patches, configured for 32-bit and 64-bit Windows programs (WoW64).
+It loads GnuTLS, FreeType, Fontconfig, the X11 libraries and other libraries
+from your system; they are not included.
+
+Changes made for MSNZap:
+- combase, inetcomm, rsaenh, shcore, wininet and kernelbase: wine/patches
+- msnzapband.dll, setpicture.exe and trust.exe were added (part of MSNZap, GPL-3.0)
+
+Source code. Every MSNZap release for Linux comes with
+MSNZap-linux-source.tar.gz (all of the changes above and the build scripts, in the folders wine and linux)
+and wine-11.22.tar.xz (the unmodified Wine source). For at least three years
+after a release, its publisher also provides the complete source code of the
+bundled free software on request, for no more than the cost of sending it:
+https://github.com/nacif-software/MSNZap/issues
+
+You may replace the bundled Wine with your own build: it is the folder
+wine, next to the msnzap program.
+
+Windows Live Messenger is not included. MSNZap downloads it from the Escargot
+project the first time it opens.

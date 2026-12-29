@@ -1,0 +1,3 @@
+Each *.sh here is sourced by e2e.sh after the chat steps and before the final assertions.
+Available: $L (launcher.log, includes the bridge output), $OUT (artifact folder), shot <name>, win <name>, geo <id>.
+A check fails the run by returning non-zero (or any failing command).
